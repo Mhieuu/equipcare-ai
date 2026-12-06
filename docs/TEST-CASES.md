@@ -37,6 +37,7 @@
 <!-- 16. Realtime (Socket.IO) — N/A (Socket.IO đã bị xóa) -->
 11. [Dashboard & Reports](#12-dashboard--reports)
 12. [AI Triage](#13-ai-triage-m6)
+12.1. [RAG — Kho tri thức & truy vấn vector](#131-rag--kho-tri-thức--truy-vấn-vector-m-rag)
 13. [System Config & Health](#17-system-config--health)
 18. [Frontend UI](#18-frontend-ui)
 19. [Bảo mật & Phân quyền](#19-bảo-mật--phân-quyền)
@@ -515,6 +516,69 @@ curl http://localhost:3000/login          # 200, HTML
 
 ---
 
+## 13.1. RAG — Kho tri thức & truy vấn vector (M-RAG)
+
+> Module RAG đầy đủ: PostgreSQL **pgvector** (`vector(768)` + index **HNSW cosine**),
+> embedding **Gemini `text-embedding-004`** (mock provider cho CI), chunking theo heading,
+> prompt augmentation + trích dẫn nguồn.
+> E2E: `apps/api/test/knowledge.e2e-spec.ts` (9 test) + `apps/api/test/ai-rag.e2e-spec.ts` (6 test).
+
+### 13.1.1. Chunking (unit — `packages/backend-core/src/rag/chunker.ts`)
+
+| ID | Test case | Đầu vào | Kỳvọng | Ưu tiên |
+|----|-----------|---------|--------|---------|
+| RAG-CH-01 | Tách theo heading | Markdown có H1/H2/H3 | Mỗi chunk mang `heading` = đường dẫn đầy đủ | 🔴 P0 |
+| RAG-CH-02 | Không trộn giữa heading | 2 section nhỏ khác cấp | Không có chunk chứa nội dung của 2 section khác heading | 🔴 P0 |
+| RAG-CH-03 | Overlap | Chunk > `maxChars` | Chunk kế tiếp lặp lại ~200 ký tự cuối chunk trước | 🟠 P1 |
+| RAG-CH-04 | Ước lượng token | Văn bản tiếng Việt | `estimateTokens()` trả số nguyên > 0, tỉ lệ hợp lý | 🟡 P2 |
+| RAG-CH-05 | Văn bản rỗng | `''` | Trả mảng rỗng, không throw | 🟠 P1 |
+| RAG-CH-06 | Heading rỗng | Markdown không có `#` | Chunk `heading = null`, vẫn index được | 🟠 P1 |
+
+### 13.1.2. Kho tri thức — API
+
+| ID | Test case | Bước | Kỳvọng | Ưu tiên |
+|----|-----------|------|--------|---------|
+| RAG-KB-01 | Nạp tài liệu | `POST /knowledge/documents` (markdown) | 201, `status=READY`, `chunkCount > 0` | 🔴 P0 |
+| RAG-KB-02 | Chunk được embed | Kiểm tra DB `knowledge_chunks` | Mọi chunk có `embedding` khác NULL, đúng 768 chiều | 🔴 P0 |
+| RAG-KB-03 | Tài liệu trùng tên | Nạp lại cùng `sourceName` | 409 `CONFLICT` (UNIQUE `source_name`) | 🟠 P1 |
+| RAG-KB-04 | Danh sách tài liệu | `GET /knowledge/documents` | 200, phân trang, `hasMore` | 🟠 P1 |
+| RAG-KB-05 | Chi tiết + xem chunk | `GET /knowledge/documents/{id}` | 200, trả danh sách chunk kèm `heading` | 🟠 P1 |
+| RAG-KB-06 | Xoá tài liệu | `DELETE /knowledge/documents/{id}` | 204; chunk bị **cascade xoá** (count=0) | 🔴 P0 |
+| RAG-KB-07 | Xoá tài liệu không tồn tại | UUID ngẫu nhiên | 404 | 🟡 P2 |
+| RAG-KB-08 | Thống kê | `GET /knowledge/stats` | 200, trả số tài liệu / tổng chunk / dung lượng | 🟠 P1 |
+
+### 13.1.3. Truy vấn vector
+
+| ID | Test case | Bước | Kỳvọng | Ưu tiên |
+|----|-----------|------|--------|---------|
+| RAG-SE-01 | Similarity search | `POST /knowledge/search` với câu hỏi về nội dung đã nạp | 200, trả chunk có `score` ∈ [0,1], sắp xếp giảm dần | 🔴 P0 |
+| RAG-SE-02 | Top-K | `POST /knowledge/search { topK: 2 }` | Không quá 2 kết quả | 🟠 P1 |
+| RAG-SE-03 | Ngưỡng điểm | `POST /knowledge/search { minScore: 0.9 }` | Chỉ trả chunk có `score >= 0.9` | 🟠 P1 |
+| RAG-SE-04 | Không có kết quả | Câu hỏi không liên quan | 200, `results = []` (không phải lỗi) | 🟠 P1 |
+| RAG-SE-05 | Index HNSW được dùng | `EXPLAIN` câu truy vấn vector | Có `Index Scan`/`Index Cond` trên index HNSW | 🟡 P2 |
+
+### 13.1.4. RBAC — phân quyền kho tri thức
+
+| ID | Test case | Bước | Kỳvọng | Ưu tiên |
+|----|-----------|------|--------|---------|
+| RAG-RBAC-01 | Đọc khi có `knowledge:read` | USER/MANAGER gọi `GET /knowledge/documents` | 200 | 🔴 P0 |
+| RAG-RBAC-02 | Nạp tài liệu cần `knowledge:manage` | Role chỉ có `knowledge:read` gọi `POST` | 403 `FORBIDDEN` | 🔴 P0 |
+| RAG-RBAC-03 | Xoá cần `knowledge:manage` | Role chỉ có `knowledge:read` gọi `DELETE` | 403 | 🟠 P1 |
+| RAG-RBAC-04 | Không token | Gọi API không Bearer | 401 | 🔴 P0 |
+
+### 13.1.5. Tích hợp AI + RAG (`ai-rag.e2e-spec.ts`)
+
+| ID | Test case | Bước | Kỳvọng | Ưu tiên |
+|----|-----------|------|--------|---------|
+| RAG-AI-01 | Provider bọc RAG | `AI_PROVIDER=mock-rag` | Provider trả kết quả hợp lệ (qua Zod schema) | 🔴 P0 |
+| RAG-AI-02 | LLM nhận context | Kiểm tra prompt gửi cho LLM | Có block `[1] [2] ...` chứa trích đoạn chunk | 🔴 P0 |
+| RAG-AI-03 | Trích dẫn nguồn | Response có `sources[]` | Mỗi source có `documentTitle`, `heading`, `score`, `excerpt` | 🔴 P0 |
+| RAG-AI-04 | Cờ `usedKnowledgeBase` | Có chunk truy vấn được | `usedKnowledgeBase = true` | 🟠 P1 |
+| RAG-AI-05 | Kho rỗng → fallback | Xoá hết tài liệu rồi gọi analyze | 200, `sources = []`, `usedKnowledgeBase = false`, **không** lỗi | 🔴 P0 |
+| RAG-AI-06 | Retrieve lỗi → vẫn trả kết quả | Gián đoạn DB khi retrieve | Request không fail; log warn; LLM vẫn chạy zero-shot | 🟠 P1 |
+
+---
+
 <!--
 ## 14. Attachments
 
@@ -734,6 +798,7 @@ curl http://localhost:3000/login          # 200, HTML
 | Notifications | 9 | <!-- N/A — module đã bị xóa --> | | |
 | Dashboard & Reports | 14 | 2 | 9 | 3 |
 | AI Triage | 12 | 5 | 6 | 1 |
+| **RAG (kho tri thức & vector search)** | **34** | **9** | **15** | **10** |
 | Attachments | 9 | <!-- N/A — module đã bị cắt --> | | |
 | Organization | 11 | <!-- N/A — CRUD endpoint đã bị cắt --> | | |
 | Realtime | 6 | <!-- N/A — Socket.IO đã bị xóa --> | | |
@@ -742,7 +807,7 @@ curl http://localhost:3000/login          # 200, HTML
 | Bảo mật | 15 | 5 | 8 | 2 |
 | Performance | 14 | 1 | 9 | 4 |
 | Edge cases | 14 | 2 | 8 | 4 |
-| **Tổng** | **~338** | **~88** | **~196** | **~54** |
+| **Tổng** | **~372** | **~97** | **~211** | **~64** |
 
 ---
 

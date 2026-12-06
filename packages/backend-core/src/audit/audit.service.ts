@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { prisma as defaultPrisma } from '../prisma/prisma.service.js';
 import type { AuditLogRecord, ListAuditLogsFilter, WriteAuditInput } from './audit.types.js';
+
+/**
+ * Client mà `writeAudit` dùng để ghi log.
+ *
+ * Nhận cả `PrismaClient` (ghi ngoài transaction) lẫn `Prisma.TransactionClient`
+ * (ghi Trong cùng transaction với thao tác chính → atomic).
+ */
+export type AuditWriter = Pick<PrismaClient, 'audit_logs'> | Prisma.TransactionClient;
 
 /**
  * writeAudit — ghi 1 record vào audit_logs (Doc04 §5.7).
@@ -15,7 +23,7 @@ import type { AuditLogRecord, ListAuditLogsFilter, WriteAuditInput } from './aud
  */
 export async function writeAudit(
   input: WriteAuditInput,
-  tx?: PrismaClient,
+  tx?: AuditWriter,
 ): Promise<AuditLogRecord | null> {
   const client = tx ?? defaultPrisma;
   try {

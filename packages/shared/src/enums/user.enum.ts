@@ -32,7 +32,7 @@ export type AssetManualState = (typeof AssetManualState)[keyof typeof AssetManua
 
 /**
  * Trạng thái derived của asset (Doc04 §3.2 — view v_asset_state).
- * Mapping sang nhãn tiếng Việt: xem Q-08 trong plan rev. 6.1.
+ * Mapping sáng nhãn tiếng Việt: xem Q-08 trong plan rev. 6.1.
  */
 export const AssetActivityStatus = {
   OPERATIONAL: 'OPERATIONAL',

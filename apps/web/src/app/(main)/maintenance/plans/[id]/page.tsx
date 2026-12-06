@@ -38,8 +38,8 @@ export default function PlanDetailPage() {
     enabled: !!params?.id,
   });
 
-  // Occurrences nam o endpoint rieng (`/maintenance-plans/:id/occurrences`),
-  // khong nằm trong payload cua plan -> phai fetch rieng.
+  // Occurrences nam o endpoint riêng (`/maintenance-plans/:id/occurrences`),
+  // không nằm trong payload của plan -> phải fetch riêng.
   const { data: occurrences } = useQuery({
     queryKey: ['plan-occurrences', params?.id as string],
     queryFn: () => apiGet<Occurrence[]>(`/maintenance-plans/${params!.id as string}/occurrences`),

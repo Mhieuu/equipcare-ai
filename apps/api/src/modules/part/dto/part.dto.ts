@@ -89,7 +89,7 @@ export class UpdatePartDto {
 }
 
 export class AdjustPartDto {
-  /** So luong dieu chinh: positive = tang, negative = giam. */
+  /** Số lượng dieu chinh: positive = tăng, negative = giảm. */
   @IsNumber()
   quantity!: number;
 

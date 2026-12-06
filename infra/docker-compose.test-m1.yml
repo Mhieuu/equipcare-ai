@@ -2,7 +2,8 @@ name: equipcare-test-m1
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # pgvector/pgvector:pg16 — bản postgres:16 + extension pgvector (RAG).
+    image: pgvector/pgvector:pg16
     container_name: equipcare-pg-m1
     environment:
       POSTGRES_DB: equipcare

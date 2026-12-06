@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { disconnectPrisma } from '@equipcare/backend-core';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import cookieParser from 'cookie-parser';
@@ -6,6 +7,7 @@ import helmet from 'helmet';
 import jwt from 'jsonwebtoken';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { cleanupTestData } from './test-cleanup';
 
 async function loginAdmin(app: INestApplication) {
   const res = await request(app.getHttpServer())
@@ -63,8 +65,14 @@ describe('Q-01: WO CANCEL side effects + Security edge cases', () => {
   });
 
   afterAll(async () => {
+    // Dọn dữ liệu test (asset, incident, work_order, plan…) để DB không bị
+    // nhiễu mỗi lần chạy test.
+    if (prisma) await cleanupTestData(prisma);
     if (moduleRef) await moduleRef.close();
-  });
+      // Đóng connection pool Prisma — nếu không, event loop còn handle mở và
+    // Jest kết thúc với exit code 1 dù toàn bộ test đều pass.
+    await disconnectPrisma();
+});
 
   async function createRepairWo(reason: string, codeHint: string) {
     const assetType = await prisma.asset_types.findFirstOrThrow();

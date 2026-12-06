@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { disconnectPrisma } from '@equipcare/backend-core';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
@@ -55,7 +56,10 @@ describe('Rate Limit E2E (TC-SEC-RATE-01..03)', () => {
 
   afterAll(async () => {
     if (app) await app.close();
-  });
+      // Đóng connection pool Prisma — nếu không, event loop còn handle mở và
+    // Jest kết thúc với exit code 1 dù toàn bộ test đều pass.
+    await disconnectPrisma();
+});
 
   // -------------------------------------------------------------------------
   // TC-SEC-RATE-01: login sai mật khẩu quá ngưỡng → 429
@@ -114,5 +118,35 @@ describe('Rate Limit E2E (TC-SEC-RATE-01..03)', () => {
     // RATE_LIMIT_MAX = 5 → từ lần thứ 6 phải bị 429.
     expect(statuses).toContain(429);
     expect(statuses.filter((s) => s === 429).length).toBeGreaterThanOrEqual(1);
+  });
+
+  // -------------------------------------------------------------------------
+  // TC-SEC-RATE-04: ngưỡng `ai` KHÔNG áp cho route không gọi LLM
+  // -------------------------------------------------------------------------
+  //
+  // Lý do cần test này:
+  //   `ThrottlerGuard` của @nestjs/throttler mặc định áp TẤT CẢ named
+  //   throttler lên mọi request. Nếu không sửa, endpoint thường (vd
+  //   `/knowledge/search`) cũng bị giới hạn ở ngưỡng `ai` = 2/phút → người
+  //   dùng hợp lệ gặp 429 giả.
+  //
+  //   `throttler.config.ts` đã cấu hình `skipIf` cho ngưỡng `ai`: chỉ route
+  //   POST /ai/incidents/... và POST /ai/assets/... mới bị giới hạn.
+  // -------------------------------------------------------------------------
+  it('TC-SEC-RATE-04: ngưỡng ai không áp cho route thường', async () => {
+    if (!app) return;
+
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      // Dùng route `/healthz` (alias) — chưa từng bị gọi trong các test trước
+      // nên có bucket đếm hit riêng, không bị ảnh hưởng bởi ngưỡng `default`.
+      const res = await request(server).get('/healthz');
+      statuses.push(res.status);
+    }
+
+    // Ngưỡng `ai` = 2/phút. Nếu ngưỡng này bị áp nhầm vào route thường,
+    // lần thứ 3 sẽ trả 429 (header `Retry-After-ai`).
+    // Route này không gọi LLM → phải qua được cả 4 lần.
+    expect(statuses.filter((s) => s === 429).length).toBe(0);
   });
 });

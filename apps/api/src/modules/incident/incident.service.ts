@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -7,7 +7,12 @@ import {
   assertCancelReason,
   markResolved,
   markClosed,
+  nextDailyCode,
+  isUniqueCodeViolation,
+  toUserBrief,
+  toIso,
   writeAudit,
+  type UserRow,
 } from '@equipcare/backend-core';
 import {
   IncidentStatus,
@@ -21,7 +26,7 @@ import {
   ListIncidentsQueryDto,
 } from './dto/incident.dto';
 
-/** 1 tin nhan su co kem tac gia (doc cho DTO mapper). */
+/** 1 tin nhận sự cố kem tac giá (đọc cho DTO mapper). */
 interface IncidentMessageRow {
   id: string;
   body: string;
@@ -31,12 +36,47 @@ interface IncidentMessageRow {
   author?: { id: string; login_name: string; full_name: string } | null;
 }
 
-/** 1 phieu cong viec gan voi su co (doc cho DTO mapper). */
+/** 1 phiếu công việc gắn với sự cố (đọc cho DTO mapper). */
 interface IncidentWorkOrderRow {
   id: string;
   code: string;
   status: string;
   kind: string;
+}
+
+/**
+ * Shape 1 sự cố cho DTO mapper.
+ *
+ * `asset` / `reporter` / `closed_by_user` chỉ có o query detail.
+ * `messages` / `work_orders` chỉ có o query detail (tham số `withDetail`).
+ */
+interface IncidentRow {
+  id: string;
+  code: string;
+  status: string;
+  priority_code?: string | null;
+  description?: string | null;
+  impact_description?: string | null;
+  confirmed_category?: string | null;
+  occurred_at?: Date | string | null;
+  created_at: Date | string;
+  updated_at?: Date | string | null;
+  row_version: number;
+  cancel_reason?: string | null;
+  resolved_at?: Date | string | null;
+  closed_at?: Date | string | null;
+  closed_by?: string | null;
+  cancelled_at?: Date | string | null;
+  cancelled_by?: string | null;
+  department_id?: string | null;
+  asset_id?: string | null;
+  reporter_id?: string | null;
+  asset?: { id: string; code: string; name: string } | null;
+  reporter?: UserRow | null;
+  closed_by_user?: UserRow | null;
+  cancelled_by_user?: UserRow | null;
+  messages?: IncidentMessageRow[];
+  work_orders?: IncidentWorkOrderRow[];
 }
 
 /**
@@ -57,6 +97,8 @@ interface IncidentWorkOrderRow {
  */
 @Injectable()
 export class IncidentService {
+  private readonly logger = new Logger(IncidentService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async create(actorId: string, dto: CreateIncidentDto) {
@@ -69,36 +111,53 @@ export class IncidentService {
     }
 
     // 2) generate unique code (format INC-yyyymmdd-XXXXX)
+    //    Dùng max(num) hiện tại + retry khi trùng (count()+1 bị lệch khi có bản
+    //    ghi bị xoá → sinh code trùng → P2002).
     const now = new Date();
     const ymd = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}${String(now.getUTCDate()).padStart(2, '0')}`;
-    const count = await this.prisma.incidents.count({
-      where: { code: { startsWith: `INC-${ymd}-` } },
-    });
-    const code = `INC-${ymd}-${String(count + 1).padStart(5, '0')}`;
 
     // 3) create incident + initial REPORTER message
-    const created = await this.prisma.$transaction(async (tx) => {
-      const incident = await tx.incidents.create({
-        data: {
-          code,
-          asset_id: dto.assetId,
-          reporter_id: actorId,
-          description: dto.description,
-          impact_description: dto.impactDescription,
-          occurred_at: dto.occurredAt ? new Date(dto.occurredAt) : null,
-          status: IncidentStatus.NEW,
-        },
-      });
-      await tx.incident_messages.create({
-        data: {
-          incident_id: incident.id,
-          author_id: actorId,
-          message_type: IncidentMessageType.REPORTER,
-          body: dto.description,
-        },
-      });
-      return incident;
-    });
+    let created: { id: string; code: string } | null = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = await nextDailyCode(this.prisma, 'incidents', 'INC', ymd);
+      try {
+        created = await this.prisma.$transaction(async (tx) => {
+          const incident = await tx.incidents.create({
+            data: {
+              code,
+              asset_id: dto.assetId,
+              reporter_id: actorId,
+              description: dto.description,
+              impact_description: dto.impactDescription,
+              occurred_at: dto.occurredAt ? new Date(dto.occurredAt) : null,
+              status: IncidentStatus.NEW,
+            },
+          });
+          await tx.incident_messages.create({
+            data: {
+              incident_id: incident.id,
+              author_id: actorId,
+              message_type: IncidentMessageType.REPORTER,
+              body: dto.description,
+            },
+          });
+          return incident;
+        });
+        break;
+      } catch (e) {
+        // Trùng `code` (race) → thử lại với mã kế tiếp.
+        if (isUniqueCodeViolation(e)) {
+          this.logger.warn(
+            `incidents: code collision on ${code}, retrying (attempt ${attempt + 1})`,
+          );
+          continue;
+        }
+        throw e;
+      }
+    }
+    if (!created) {
+      throw AppError.conflict('Khong tao duoc su co do trung ma, vui long thu lai');
+    }
 
     await writeAudit({
       actorId,
@@ -107,7 +166,7 @@ export class IncidentService {
       objectType: 'incidents',
       objectKey: created.id,
       correlationKey: created.id,
-      newValue: { code, assetId: dto.assetId },
+      newValue: { code: created.code, assetId: dto.assetId },
     });
 
     return this.findById(created.id);
@@ -172,12 +231,16 @@ export class IncidentService {
   /**
    * Map incident row -> camelCase DTO (Doc04 §5.5).
    *
-   * Giu nguyen cac alias snake_case goc de test hien co (vd TC-INC-01 assert
-   * `messages[].message_type`) khong bi pha, dong thoi frontend doc duoc
-   * camelCase (`priority`, `impactDescription`, `createdAt`, `reporter.fullName`).
+   * API trả về camelCase (`priority`, `impactDescription`, `createdAt`,
+   * `reporter.fullName`) làm chuan cho frontend.
+   *
+   * Ngoài ra: một số trường vấn giữ alias snake_case để không pha test hiện có
+   * và client cu đang dùng — chỉ giữ dùng nhưng trường thuc sự được đọc:
+   *   - `cancel_reason`, `cancelled_at`  (test incident.e2e-spec.ts)
+   *   - `message_type`                     (test incident.e2e-spec.ts, demo-flow)
+   * Các alias khác da được lo bỏ vì không nói nao đọc đến.
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private toDto(i: any, withDetail = false) {
+  private toDto(i: IncidentRow, withDetail = false) {
     const base = {
       id: i.id,
       code: i.code,
@@ -195,26 +258,12 @@ export class IncidentService {
       closedAt: this.iso(i.closed_at),
       cancelledAt: this.iso(i.cancelled_at),
       asset: i.asset ? { id: i.asset.id, code: i.asset.code, name: i.asset.name } : null,
-      reporter: this.toUserBrief(i.reporter),
-      closedBy: this.toUserBrief(i.closed_by_user),
-      cancelledBy: this.toUserBrief(i.cancelled_by_user),
-      // --- snake_case aliases (back-compat voi test + client cu) ---
-      priority_code: i.priority_code ?? null,
-      impact_description: i.impact_description ?? null,
-      confirmed_category: i.confirmed_category ?? null,
-      occurred_at: this.iso(i.occurred_at),
-      resolved_at: this.iso(i.resolved_at),
-      closed_at: this.iso(i.closed_at),
-      closed_by: i.closed_by ?? null,
+      reporter: toUserBrief(i.reporter),
+      closedBy: toUserBrief(i.closed_by_user),
+      cancelledBy: toUserBrief(i.cancelled_by_user),
+      // --- snake_case aliases (back-compat với test + client cu) ---
       cancelled_at: this.iso(i.cancelled_at),
-      cancelled_by: i.cancelled_by ?? null,
       cancel_reason: i.cancel_reason ?? null,
-      department_id: i.department_id ?? null,
-      created_at: this.iso(i.created_at),
-      updated_at: this.iso(i.updated_at),
-      row_version: i.row_version,
-      asset_id: i.asset_id,
-      reporter_id: i.reporter_id,
     };
 
     if (!withDetail) return base;
@@ -229,8 +278,6 @@ export class IncidentService {
         authorId: m.author_id,
         createdAt: this.iso(m.created_at),
         message_type: m.message_type,
-        author_id: m.author_id,
-        created_at: this.iso(m.created_at),
       })),
       workOrders: (i.work_orders ?? []).map((w: IncidentWorkOrderRow) => ({
         id: w.id,
@@ -241,23 +288,9 @@ export class IncidentService {
     };
   }
 
-  /** ISO string hoac null (neu Date) — dung chuan hoa timestamp trong DTO. */
+  /** ISO string hoặc null (nếu Date) — dùng chuan hoa timestamp trong DTO. */
   private iso(v: Date | string | null | undefined): string | null {
-    if (v === null || v === undefined) return null;
-    return v instanceof Date ? v.toISOString() : v;
-  }
-
-  /** User relation -> { id, loginName, fullName } (hoac null). */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private toUserBrief(u: any) {
-    if (!u) return null;
-    return {
-      id: u.id,
-      loginName: u.login_name,
-      fullName: u.full_name,
-      login_name: u.login_name,
-      full_name: u.full_name,
-    };
+    return toIso(v);
   }
 
   /**

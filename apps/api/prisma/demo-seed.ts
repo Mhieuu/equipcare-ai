@@ -324,10 +324,16 @@ const DOC = {
       await prisma.users.upsert({
         where: { id: u.id },
         update: {
+          login_name: u.login,
           full_name: u.fullName,
           email: u.email,
           department_id: u.departmentId,
+          // Reset trạng thái đăng nhập: user cũ có thể bị khoá từ lần chạy
+          // trước (sai password / bị lock) → phải mở khoá + reset mật khẩu.
+          password_hash: pwd,
+          is_locked: false,
           must_change_password: false,
+          auth_version: 1,
         },
         create: {
           id: u.id,
@@ -1062,9 +1068,31 @@ async function cleanDemoData(): Promise<void> {
     data: { work_order_id: null },
   });
 
+  // Bảng con của work_orders phải xoá TRƯỚC (FK onDelete: Restrict):
+  // work_order_parts, cost_entries, approval_revisions (qua approval).
+  const demoAssetWOs = { asset: { code: { startsWith: 'DEMO-AST-' } } };
+  const demoWOs = { code: { startsWith: 'WO-DEMO-' } };
+
+  // Detach WOs from INC- incidents TRƯỚC khi xoá incidents
+  // (FK work_orders_incident_id, onDelete: Restrict). Phải làm trước khi
+  // xoá WOs vì WOs demo cũng có thể trỏ tới INC- incidents.
+  await prisma.work_orders.updateMany({
+    where: { incident: { code: { startsWith: 'INC-' } } },
+    data: { incident_id: null },
+  });
+
+  await prisma.work_order_parts.deleteMany({
+    where: { work_order: { OR: [demoAssetWOs, demoWOs] } },
+  });
+  await prisma.cost_entries.deleteMany({
+    where: { work_order: { OR: [demoAssetWOs, demoWOs] } },
+  });
+  await prisma.work_order_parts.deleteMany({ where: { work_order: demoWOs } });
+  await prisma.cost_entries.deleteMany({ where: { work_order: demoWOs } });
+
   // All WOs referencing demo assets (E2E test data)
   await prisma.work_orders.deleteMany({
-    where: { asset: { code: { startsWith: 'DEMO-AST-' } } },
+    where: demoAssetWOs,
   });
 
   // Notes on demo WOs
@@ -1072,7 +1100,7 @@ async function cleanDemoData(): Promise<void> {
     where: { work_order: { code: { startsWith: 'WO-DEMO-' } } },
   });
 
-  // Demo WOs
+  // Demo WOs — bảng con đã xoá ở trên (work_order_parts, cost_entries)
   await prisma.work_orders.deleteMany({ where: { code: { startsWith: 'WO-DEMO-' } } });
 
   // Incident messages + incidents
@@ -1091,11 +1119,7 @@ async function cleanDemoData(): Promise<void> {
     where: { asset: { code: { startsWith: 'DEMO-AST-' } } },
   });
 
-  // Detach demo assets from any referencing tables (technical_documents, etc.)
-  await prisma.technical_documents.updateMany({
-    where: { asset: { code: { startsWith: 'DEMO-AST-' } } },
-    data: { asset_id: null },
-  });
+  // Detach demo assets from any referencing tables
   await prisma.access_scopes.updateMany({
     where: { asset: { code: { startsWith: 'DEMO-AST-' } } },
     data: { asset_id: null },
@@ -1104,8 +1128,19 @@ async function cleanDemoData(): Promise<void> {
   // Assets
   await prisma.assets.deleteMany({ where: { code: { startsWith: 'DEMO-AST-' } } });
 
-  // Parts
-  await prisma.parts.deleteMany({ where: { code: { startsWith: 'PART-' } } });
+  // Parts — xoá theo department demo (FK parts_department_id) và theo prefix PART-.
+  // Bảng con (part_asset_types, work_order_parts) phải xoá trước.
+  const demoPartFilter = {
+    OR: [
+      { code: { startsWith: 'PART-' } },
+      { code: { startsWith: 'DEMO-PART-' } },
+      { department_id: { in: Object.values(DEMO_DEPT_IDS) } },
+    ],
+  };
+  await prisma.part_asset_types.deleteMany({ where: { part: demoPartFilter } });
+  await prisma.work_order_parts.deleteMany({ where: { part: demoPartFilter } });
+  await prisma.stock_transactions.deleteMany({ where: { part: demoPartFilter } });
+  await prisma.parts.deleteMany({ where: demoPartFilter });
 
   // Notifications (non-marker ones)
   await prisma.notifications.deleteMany({
@@ -1124,19 +1159,88 @@ async function cleanDemoData(): Promise<void> {
 
   // Access scopes + user roles for demo users (only non-bootstrap)
   const demoUserIds = Object.values(DEMO_USERS);
+
   // Sessions and audit_logs reference users; delete them first
   await prisma.sessions.deleteMany({ where: { user_id: { in: demoUserIds } } });
   await prisma.audit_logs.updateMany({
     where: { actor_id: { in: demoUserIds } },
     data: { actor_id: null },
   });
+
+  // Re-point các FK Restrict sang user demo về admin.bootstrap thay vì xoá user.
+  // (work_orders.created_by, incidents.reporter, notifications.recipient,
+  //  ai_requests.requested_by, cost_entries.recorded_by, incident_messages.author,
+  //  work_order_notes.author, approvals.proposer, maintenance_plans.created_by,
+  //  assets.created_by, knowledge_documents.uploaded_by, system_settings.updated_by)
+  const BOOTSTRAP_ID = DEMO_USERS['admin.bootstrap'];
+  await prisma.work_orders.updateMany({
+    where: { created_by: { in: demoUserIds } },
+    data: { created_by: BOOTSTRAP_ID },
+  });
+  await prisma.incidents.updateMany({
+    where: { reporter_id: { in: demoUserIds } },
+    data: { reporter_id: BOOTSTRAP_ID },
+  });
+  await prisma.incident_messages.updateMany({
+    where: { author_id: { in: demoUserIds } },
+    data: { author_id: BOOTSTRAP_ID },
+  });
+  await prisma.work_order_notes.updateMany({
+    where: { author_id: { in: demoUserIds } },
+    data: { author_id: BOOTSTRAP_ID },
+  });
+  await prisma.approvals.updateMany({
+    where: { proposer_id: { in: demoUserIds } },
+    data: { proposer_id: BOOTSTRAP_ID },
+  });
+  await prisma.approval_events.updateMany({
+    where: { actor_id: { in: demoUserIds } },
+    data: { actor_id: BOOTSTRAP_ID },
+  });
+  await prisma.cost_entries.updateMany({
+    where: { recorded_by: { in: demoUserIds } },
+    data: { recorded_by: BOOTSTRAP_ID },
+  });
+  await prisma.notifications.updateMany({
+    where: { recipient_id: { in: demoUserIds } },
+    data: { recipient_id: BOOTSTRAP_ID },
+  });
+  await prisma.ai_requests.updateMany({
+    where: { requested_by: { in: demoUserIds } },
+    data: { requested_by: BOOTSTRAP_ID },
+  });
+  await prisma.maintenance_plans.updateMany({
+    where: { created_by: { in: demoUserIds } },
+    data: { created_by: BOOTSTRAP_ID },
+  });
+  await prisma.assets.updateMany({
+    where: { created_by: { in: demoUserIds } },
+    data: { created_by: BOOTSTRAP_ID },
+  });
+  await prisma.knowledge_documents.updateMany({
+    where: { uploaded_by: { in: demoUserIds } },
+    data: { uploaded_by: BOOTSTRAP_ID },
+  });
+  await prisma.system_settings.updateMany({
+    where: { updated_by: { in: demoUserIds } },
+    data: { updated_by: BOOTSTRAP_ID },
+  });
+
   await prisma.access_scopes.deleteMany({
     where: { user_role: { user_id: { in: demoUserIds } } },
   });
   await prisma.user_roles.deleteMany({ where: { user_id: { in: demoUserIds } } });
-  await prisma.users.deleteMany({ where: { id: { in: demoUserIds } } });
+  // Detach demo users khỏi demo departments/locations (FK Restrict) — user được
+  // giữ lại và reset role ở bước seed sau.
+  await prisma.users.updateMany({
+    where: { id: { in: demoUserIds } },
+    data: { department_id: null },
+  });
+  // Không xoá user demo — chỉ reset role/mật khẩu ở bước seed sau.
+  // (xoá users sẽ vi phạm FK Restrict từ nhiều bảng khác)
 
   // Departments, locations, asset types (demo only)
+  // Demo assets đã bị xoá ở trên (nên FK từ assets không còn).
   await prisma.departments.deleteMany({
     where: { id: { in: Object.values(DEMO_DEPT_IDS) } },
   });

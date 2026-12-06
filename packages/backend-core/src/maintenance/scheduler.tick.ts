@@ -5,6 +5,8 @@ import {
   MaintenanceOccurrenceStatus,
   toDateOnly,
   writeAudit,
+  nextDailyCode,
+  isUniqueCodeViolation,
   type MaintenanceIntervalUnit as IntervalUnit,
 } from '../index.js';
 import { WorkOrderStatus, WorkOrderType, WorkOrderCreationMode } from '@equipcare/shared';
@@ -12,28 +14,53 @@ import { WorkOrderStatus, WorkOrderType, WorkOrderCreationMode } from '@equipcar
 /**
  * Maintenance scheduler tick (Doc04 §5.10 + Q-02 + plan M8).
  *
- * Co the goi tu API (PrismaService) hoac tu worker (singleton PrismaClient backend-core).
+ * Có thể gọi từ API (PrismaService) hoặc từ worker (singleton PrismaClient backend-core).
  *
  * Logic:
- *   1) Voi moi plan ACTIVE + FIXED:
- *        - neu next_due_on <= today va chua co occurrence (UNIQUE plan_id+due_on):
- *            + due_on qua hom nay -> OVERDUE
- *            + due_on hom nay -> PLANNED
+ *   1) Với mới plan ACTIVE + FIXED:
+ *        - nếu next_due_on <= today và chưa có occurrence (UNIQUE plan_id+due_on):
+ *            + due_on qua hom này -> OVERDUE
+ *            + due_on hom này -> PLANNED
  *        - advance next_due_on theo interval.
- *   2) Voi plan is_active=false va next_due_on <= now → SKIPPED (PAUSED).
- *   3) Voi moi occurrence PLANNED/OVERDUE chua co WO open:
- *        - tao WO (kind='MAINTENANCE', creation_mode='FROM_MAINTENANCE').
+ *   2) Với plan is_active=false và next_due_on <= now → SKIPPED (PAUSED).
+ *   3) Với mới occurrence PLANNED/OVERDUE chưa có WO open:
+ *        - tạo WO (kind='MAINTENANCE', creation_mode='FROM_MAINTENANCE').
  *        - occurrence.status = 'IN_PROGRESS'.
- *   4) Voi occurrence da co WO COMPLETED gan nhat:
+ *   4) Với occurrence da có WO COMPLETED gắn nhất:
  *        - status = 'COMPLETED'.
  *
- * Tra ve: { advanced, createdOcc, skipped, createdWO }.
+ * Trả về: { advanced, createdOcc, skipped, createdWO }.
  */
 export interface SchedulerTickResult {
   advancedPlans: number;
   createdOccurrences: number;
   skippedOccurrences: number;
   createdWorkOrders: number;
+}
+
+/**
+ * Shape của `plan_snapshot` — bản chạy bản của kế hoạch bảo trì tại thời diem
+ * sinh occurrence.
+ *
+ * Lưu y: snapshot là JSON, nên khi đọc lại phải kiểm tra kieu dữ liệu trước khi
+ * dùng (vì dữ `checklist` có thể là mang rong nếu kế hoạch không khai bảo).
+ */
+interface PlanSnapshot {
+  name?: string;
+  interval_unit?: string;
+  interval_value?: number;
+  checklist?: unknown;
+}
+
+/**
+ * Đọc `plan_snapshot` của 1 occurrence.
+ *
+ * Prisma trả về `JsonValue` không kiểm tra được — ham này ep về dùng shape
+ * và trả về rong nếu JSON không hop le, để caller không phải xử lý ngoài le.
+ */
+function readPlanSnapshot(raw: unknown): PlanSnapshot {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return raw as PlanSnapshot;
 }
 
 export async function runSchedulerTick(prisma: PrismaClient): Promise<SchedulerTickResult> {
@@ -138,43 +165,54 @@ export async function runSchedulerTick(prisma: PrismaClient): Promise<SchedulerT
 
     const plan = await prisma.maintenance_plans.findUnique({ where: { id: occ.plan_id } });
     if (!plan) continue;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const snap = occ.plan_snapshot as any;
-    const checklist = Array.isArray(snap?.checklist) ? snap.checklist : [];
+    const snap = readPlanSnapshot(occ.plan_snapshot);
+    const checklist = Array.isArray(snap.checklist) ? snap.checklist : [];
 
     const ymd = toDateOnly(now).replace(/-/g, '');
-    const count = await prisma.work_orders.count({
-      where: { code: { startsWith: `WO-${ymd}-` } },
-    });
-    const code = `WO-${ymd}-${String(count + 1).padStart(5, '0')}`;
 
     const adminUser = await prisma.users.findFirstOrThrow({
       where: { login_name: 'admin.bootstrap' },
     });
     const asset = await prisma.assets.findUnique({ where: { id: plan.asset_id } });
 
-    await prisma.$transaction(async (tx) => {
-      await tx.work_orders.create({
-        data: {
-          code,
-          asset_id: occ.asset_id,
-          kind: WorkOrderType.MAINTENANCE,
-          creation_mode: WorkOrderCreationMode.FROM_MAINTENANCE,
-          priority_code: 'MEDIUM',
-          description: `Auto sinh tu ke hoach bao tri #${plan.name} (due_on=${toDateOnly(occ.due_on)})`,
-          created_by: adminUser.id,
-          occurrence_id: occ.id,
-          department_id_snapshot: asset?.department_id ?? plan.asset_id,
-          status: WorkOrderStatus.NEW,
-          due_at: new Date(occ.due_on.getTime() + 24 * 60 * 60 * 1000),
-          checklist_snapshot: checklist as Prisma.InputJsonValue,
-        },
-      });
-      await tx.maintenance_occurrences.update({
-        where: { id: occ.id },
-        data: { status: MaintenanceOccurrenceStatus.IN_PROGRESS },
-      });
-    });
+    // Sinh mã WO an toàn (max(num) + retry khi trùng do race).
+    let created = false;
+    for (let attempt = 0; attempt < 5 && !created; attempt++) {
+      const code = await nextDailyCode(prisma, 'work_orders', 'WO', ymd);
+      try {
+        await prisma.$transaction(async (tx) => {
+          await tx.work_orders.create({
+            data: {
+              code,
+              asset_id: occ.asset_id,
+              kind: WorkOrderType.MAINTENANCE,
+              creation_mode: WorkOrderCreationMode.FROM_MAINTENANCE,
+              priority_code: 'MEDIUM',
+              description: `Auto sinh tu ke hoach bao tri #${plan.name} (due_on=${toDateOnly(occ.due_on)})`,
+              created_by: adminUser.id,
+              occurrence_id: occ.id,
+              department_id_snapshot: asset?.department_id ?? plan.asset_id,
+              status: WorkOrderStatus.NEW,
+              due_at: new Date(occ.due_on.getTime() + 24 * 60 * 60 * 1000),
+              checklist_snapshot: checklist as Prisma.InputJsonValue,
+            },
+          });
+          await tx.maintenance_occurrences.update({
+            where: { id: occ.id },
+            data: { status: MaintenanceOccurrenceStatus.IN_PROGRESS },
+          });
+        });
+        created = true;
+      } catch (e) {
+        if (isUniqueCodeViolation(e)) continue; // trùng `code` → thử mã kế tiếp
+        throw e;
+      }
+    }
+    if (!created) {
+      throw new Error(
+        `Khong tao duoc Work Order cho occurrence ${occ.id} do trung ma sau 5 lan thu`,
+      );
+    }
 
     await writeAudit({
       actorId: adminUser.id,

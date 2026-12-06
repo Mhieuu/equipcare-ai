@@ -4,7 +4,7 @@
 // import `<Html>` từ default `_document` (mà project này không có) dẫn đến
 // lỗi `<Html> should not be imported outside of pages/_document`.
 //
-// Cung cấp file này để Next.js dùng nó thay vì tự sinh default, tránh
+// cung cấp file này để Next.js dùng nó thay vì tự sinh default, tránh
 // prerender error cho `/404` và `/500`. Pages Router routes sẽ không được
 // định nghĩa — chỉ có `_app` và `_document` để thỏa mãn Next.js's dual
 // router build.

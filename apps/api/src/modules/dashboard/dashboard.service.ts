@@ -6,12 +6,12 @@ import { PrismaService } from '../../prisma/prisma.service';
  * DashboardService - M9 (Doc04 + plan section 12.2 M9).
  *
  * KPIs (Doc04 §5.8 + Doc05 §8.4):
- *   - /dashboard/kpis          : tong quan so dem (open WO, overdue, pending approval, low stock).
+ *   - /dashboard/kpis          : tong quan số dem (open WO, overdue, pending approval, low stock).
  *   - /dashboard/overdue       : WO overdue (active_elapsed > sla_seconds, Q-04).
- *   - /dashboard/technician-load: assignee hien tai dang bao nhieu WO (SCR-DASH-01b).
- *   - /dashboard/asset-critical: asset co nhieu incident / chi phi cao (SCR-REP-05).
+ *   - /dashboard/technician-load: assignee hiện tại đang bảo nhiều WO (SCR-DASH-01b).
+ *   - /dashboard/asset-critical: asset có nhiều incident / chỉ phí cao (SCR-REP-05).
  *
- * View v_kpi_* runtime qua Prisma raw (Doc04: khong tao bang rieng).
+ * View v_kpi_* runtime qua Prisma raw (Doc04: không tạo bang riêng).
  */
 @Injectable()
 export class DashboardService {
@@ -44,7 +44,7 @@ export class DashboardService {
           where: { is_active: true, minimum_stock: { gt: 0 } },
         })
         .then(async () => {
-          // Dem so part thuc su low_stock
+          // Dem số part thuc sự low_stock
           const items = await this.prisma.parts.findMany({
             where: { is_active: true, minimum_stock: { gt: 0 } },
             select: { on_hand: true, minimum_stock: true },
@@ -53,7 +53,7 @@ export class DashboardService {
         }),
       this.prisma.notifications.count({ where: { read_at: null } }),
       this.prisma.assets.count(),
-      // Dem theo activity_status tu view v_asset_state (M10 JOIN work_orders).
+      // Dem theo activity_status từ view v_asset_state (M10 JOIN work_orders).
       this.prisma.$queryRaw<Array<{ activity_status: string; cnt: bigint }>>`
         SELECT activity_status, COUNT(*)::bigint AS cnt
         FROM v_asset_state
@@ -96,14 +96,14 @@ export class DashboardService {
   // /dashboard/overdue - WO overdue (Q-04: active_elapsed > sla_seconds)
   // ---------------------------------------------------------------------------
   async getOverdueWorkOrders() {
-    // Lay system_settings.sla (default HIGH=4h, MEDIUM=24h, LOW=72h theo plan Q-04)
+    // Lấy system_settings.sla (default HIGH=4h, MEDIUM=24h, LOW=72h theo plan Q-04)
     const settings = await this.prisma.system_settings.findMany({
       where: { key: { startsWith: 'sla.' } },
     });
     const slaMap = new Map<string, number>();
     for (const s of settings) {
       const priority = s.key.replace(/^sla\./, '').toUpperCase();
-      // value la JSON; co the la number hoac { seconds: ... }
+      // value là JSON; có thể là number hoặc { seconds: ... }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const raw = s.value as any;
       let sec = 0;
@@ -119,7 +119,7 @@ export class DashboardService {
     if (!slaMap.has('MEDIUM')) slaMap.set('MEDIUM', 24 * 3600);
     if (!slaMap.has('LOW')) slaMap.set('LOW', 72 * 3600);
 
-    // Lay WO dang active (NEW, ASSIGNED, IN_PROGRESS, WAITING_APPROVAL)
+    // Lấy WO đang active (NEW, ASSIGNED, IN_PROGRESS, WAITING_APPROVAL)
     const wos = await this.prisma.work_orders.findMany({
       where: {
         status: { in: ['NEW', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_APPROVAL'] },
@@ -152,7 +152,7 @@ export class DashboardService {
       if (!startedAt) continue;
       const dueAt = wo.due_at instanceof Date ? wo.due_at.getTime() : null;
 
-      // Lay pause / waiting_approval tu notes (Q-04)
+      // Lấy pause / waiting_approval từ notes (Q-04)
       const excludedSeconds = await this.computeExcludedSeconds(wo.id);
       const totalElapsed = Math.max(0, Math.floor((now - startedAt) / 1000));
       const active = Math.max(0, totalElapsed - excludedSeconds);
@@ -218,7 +218,7 @@ export class DashboardService {
   }
 
   // ---------------------------------------------------------------------------
-  // /dashboard/cost-trend - xu huong chi phi 12 thang (Doc05 §8.4)
+  // /dashboard/cost-trend - xử huong chỉ phí 12 thang (Doc05 §8.4)
   // ---------------------------------------------------------------------------
   async getCostTrend(opts: { months?: number } = {}) {
     const months = Math.min(Math.max(opts.months ?? 12, 1), 24);
@@ -301,7 +301,7 @@ export class DashboardService {
       orderBy: { updated_at: 'asc' },
       take: limit,
     });
-    // Lay them thong tin user + WO
+    // Lấy thêm thông tin user + WO
     const proposerIds = Array.from(new Set(stuckApprovalsRaw.map((a) => a.proposer_id)));
     const woIds = Array.from(new Set(stuckApprovalsRaw.map((a) => a.work_order_id)));
     const [proposers, wos] = await Promise.all([
@@ -361,7 +361,7 @@ export class DashboardService {
   }
 
   // ---------------------------------------------------------------------------
-  // /dashboard/asset-critical - asset nhieu incident / chi phi cao (SCR-REP-05)
+  // /dashboard/asset-critical - asset nhiều incident / chỉ phí cao (SCR-REP-05)
   // ---------------------------------------------------------------------------
   async getAssetCritical(opts: { months?: number; limit?: number } = {}) {
     const months = opts.months ?? 6;
@@ -433,7 +433,7 @@ export class DashboardService {
 
   /**
    * Q-04: excluded seconds = waiting_approval + authorized_pause
-   * Doc lay tu work_order_notes (note_type) + audit_logs (approval.submitted / approved / rejected).
+   * Đọc lấy từ work_order_notes (note_type) + audit_logs (approval.submitted / approved / rejected).
    * Don gian: note_type IN ('PAUSE_START','PAUSE_END','WAITING_APPROVAL_START','WAITING_APPROVAL_END').
    */
   private async computeExcludedSeconds(workOrderId: string): Promise<number> {

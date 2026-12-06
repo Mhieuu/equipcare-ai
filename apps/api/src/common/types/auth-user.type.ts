@@ -21,7 +21,7 @@ export interface UserRoleScopes {
  * AuthenticatedUser — payload giải mã từ JWT access token.
  *
  * JwtStrategy load thêm `permissions` (union các permission codes của user)
- * và `scopes` (per user_role) để PermissionGuard + @CurrentUser dùng ngay,
+ * và `scopes` (per user_role) để PermissionGuard + @CurrentUser dùng ngày,
  * không cần query lại DB.
  */
 export interface AuthenticatedUser {

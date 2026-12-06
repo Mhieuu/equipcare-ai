@@ -1,12 +1,12 @@
 /**
- * Trang thai approval (Doc04 section 5.7).
+ * Trạng thái approval (Doc04 section 5.7).
  *
- * DRAFT            - proposer dang soan (PATCH draft).
- * SUBMITTED        - submitted cho nguoi duyet.
- * INFO_REQUESTED   - nguoi duyet yeu cau them thong tin (proposer sua thanh revision moi).
- * APPROVED         - revision hien tai duoc duyet.
- * REJECTED         - revision hien tai bi tu choi (proposer co the revision moi).
- * CANCELLED        - proposer rut approval (terminal).
+ * DRAFT            - proposer đang soan (PATCH draft).
+ * SUBMITTED        - submitted cho người duyệt.
+ * INFO_REQUESTED   - người duyệt yeu cau thêm thông tin (proposer sửa thanh revision mới).
+ * APPROVED         - revision hiện tại được duyệt.
+ * REJECTED         - revision hiện tại bị từ choi (proposer có thể revision mới).
+ * CANCELLED        - proposer rút approval (terminal).
  */
 export const ApprovalStatus = {
   DRAFT: 'DRAFT',
@@ -22,12 +22,12 @@ export type ApprovalStatus = (typeof ApprovalStatus)[keyof typeof ApprovalStatus
  * Approval event type (Doc04 section 5.7 + approval_events.event_type CHECK 0006).
  *
  * SUBMITTED         - revision submitted.
- * DRAFT_UPDATED     - draft con dang chinh sua.
- * REVISION_CREATED  - proposer tao revision moi (khi REJECTED/INFO_REQUESTED).
- * APPROVED          - nguoi duyet chap nhan.
- * REJECTED          - nguoi duyet tu choi.
- * INFO_REQUESTED    - nguoi duyet yeu cau them thong tin.
- * CANCELLED         - proposer rut.
+ * DRAFT_UPDATED     - draft còn đang chinh sửa.
+ * REVISION_CREATED  - proposer tạo revision mới (khi REJECTED/INFO_REQUESTED).
+ * APPROVED          - người duyệt chap nhận.
+ * REJECTED          - người duyệt từ choi.
+ * INFO_REQUESTED    - người duyệt yeu cau thêm thông tin.
+ * CANCELLED         - proposer rút.
  * REVOKED           - admin rollback.
  */
 export const ApprovalEventType = {
@@ -54,8 +54,8 @@ export type CostCategory = (typeof CostCategory)[keyof typeof CostCategory];
 
 /**
  * Cost direction (Doc04 section 5.6).
- * DEBIT  - ghi tang chi phi.
- * CREDIT - ghi giam chi phi (returns, adjustment -).
+ * DEBIT  - ghi tăng chỉ phí.
+ * CREDIT - ghi giảm chỉ phí (returns, adjustment -).
  */
 export const CostDirection = {
   DEBIT: 'DEBIT',

@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 
 /**
- * PrismaService — singleton TRONG TỪNG PROCESS.
+ * PrismaService — singleton Trong TỪNG PROCESS.
  *
  * Lưu ý: API và worker là 2 process riêng biệt, mỗi process khởi tạo
  * PrismaClient một lần và dùng `globalThis` để tránh tạo lại khi HMR

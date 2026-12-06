@@ -4,7 +4,9 @@ import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 import { disconnectPrisma } from '@equipcare/backend-core';
+import { cleanupTestData } from './test-cleanup';
 
 /**
  * E2E test cho IAM module — Doc07 TC-RBAC-01..06.
@@ -22,6 +24,7 @@ import { disconnectPrisma } from '@equipcare/backend-core';
 describe('IAM E2E (TC-RBAC-01..06)', () => {
   let app: INestApplication | undefined;
   let server: ReturnType<INestApplication['getHttpServer']>;
+  let prisma: PrismaService | undefined;
   let adminAccessToken: string;
   const TEST_TECH_LOGIN = `tech.rbac.${Date.now()}`;
   const TEST_TECH_PASS = 'TechSecure@Pass2026!';
@@ -62,6 +65,7 @@ describe('IAM E2E (TC-RBAC-01..06)', () => {
       );
       await app.init();
       server = app.getHttpServer();
+      prisma = app.get(PrismaService);
 
       adminAccessToken = await loginAdmin();
     } catch (err) {
@@ -72,9 +76,10 @@ describe('IAM E2E (TC-RBAC-01..06)', () => {
 
   afterAll(async () => {
     if (app) {
-      // Dọn: revoke role + (optional) delete user test nếu muốn — hiện để
-      // idempotent (seed data không bị ảnh hưởng vì user test có login_name
-      // unique với timestamp).
+      // Dọn user test (tech.rbac.*, norbac.*) + role/session liên quan để DB
+      // không bị nhiễu. User seed/demo (admin.bootstrap, …) không bị đụng vì
+      // chỉ xoá theo login_name có tiền tố đặc trưng của test.
+      if (prisma) await cleanupTestData(prisma as never);
       await app.close();
       await disconnectPrisma();
     }

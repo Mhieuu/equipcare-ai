@@ -28,6 +28,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { disconnectPrisma } from '@equipcare/backend-core';
+import { cleanupTestData } from './test-cleanup';
 
 interface Step {
   name: string;
@@ -199,7 +200,7 @@ describe('DEMO §15 — end-to-end incident workflow', () => {
       .post('/assets')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        code: `DEMO-AST-${Date.now()}`,
+        code: `E2E-AST-${Date.now()}`,
         name: 'Demo Pump A1',
         assetTypeId: assetType.id,
         departmentId: dept.id,
@@ -218,7 +219,7 @@ describe('DEMO §15 — end-to-end incident workflow', () => {
       .post('/parts')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        code: `DEMO-PART-A-${Date.now()}`,
+        code: `E2E-PART-A-${Date.now()}`,
         name: 'Demo Bearing 6205',
         unit: 'PCS',
         departmentId: dept.id,
@@ -248,7 +249,7 @@ describe('DEMO §15 — end-to-end incident workflow', () => {
       .post('/parts')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        code: `DEMO-PART-B-${Date.now()}`,
+        code: `E2E-PART-B-${Date.now()}`,
         name: 'Demo Seal',
         unit: 'PCS',
         departmentId: dept.id,
@@ -271,6 +272,11 @@ describe('DEMO §15 — end-to-end incident workflow', () => {
   });
 
   afterAll(async () => {
+    // Dọn dữ liệu test (asset E2E-AST-*, part E2E-PART-*, stock transaction…)
+    // để DB demo không bị nhiễu mỗi lần chạy test.
+    // LƯU Ý: KHÔNG dùng prefix `DEMO-AST-`/`DEMO-PART-` ở đây — đó là prefix
+    // của dữ liệu demo trong `prisma/demo-seed.ts`, xoá nhầm sẽ mất dữ liệu demo.
+    if (prisma) await cleanupTestData(prisma);
     // `app.listen(0)` đã mở HTTP server → phải `app.close()` (moduleRef.close()
     // một mình KHÔNG đóng server, khiến Jest treo với "did not exit").
     if (app) await app.close();

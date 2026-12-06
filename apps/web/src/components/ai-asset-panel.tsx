@@ -2,10 +2,27 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Sparkles, Loader2, CheckCircle2, XCircle, AlertTriangle, Clock } from 'lucide-react';
+import {
+  Sparkles,
+  Loader2,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  Clock,
+  BookOpen,
+} from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
 import { useToast } from '@/components/toast';
 import { AiRequestStatus, AiRequestStatusLabel } from '@equipcare/shared';
+import Markdown from '@/components/markdown';
+
+interface AiSource {
+  documentTitle: string;
+  sourceName: string;
+  heading: string | null;
+  score: number;
+  excerpt: string;
+}
 
 interface AiAssetOutput {
   summary?: string;
@@ -15,6 +32,10 @@ interface AiAssetOutput {
   recommendedActions?: string[];
   recentIncidents?: number;
   openWorkOrders?: number;
+  /** true nếu câu trả lời có dựa trên kho trí thức RAG. */
+  usedKnowledgeBase?: boolean;
+  /** Các nguồn tài liệu được RAG trích dẫn. */
+  sources?: AiSource[];
 }
 
 interface AiRequestView {
@@ -133,12 +154,12 @@ export function AiAssetPanel({ assetId }: { assetId: string }) {
               </Row>
               {output.summary && (
                 <Row label="Tóm tắt">
-                  <p className="text-sm whitespace-pre-line">{output.summary}</p>
+                  <Markdown content={output.summary} className="text-sm text-slate-700" />
                 </Row>
               )}
               {output.reasoning && (
                 <Row label="Lý do">
-                  <p className="text-sm whitespace-pre-line">{output.reasoning}</p>
+                  <Markdown content={output.reasoning} className="text-sm text-slate-700" />
                 </Row>
               )}
               {output.recommendedActions && output.recommendedActions.length > 0 && (
@@ -154,6 +175,43 @@ export function AiAssetPanel({ assetId }: { assetId: string }) {
                 Sự cố 90 ngày: {output.recentIncidents ?? '—'} · Phiếu đang mở:{' '}
                 {output.openWorkOrders ?? '—'}
               </p>
+
+              {/* Nguồn tham chiếu RAG */}
+              {output.sources && output.sources.length > 0 && (
+                <Row label={`Nguồn tri thức (${output.sources.length})`}>
+                  <ul className="space-y-1.5">
+                    {output.sources.map((s, i) => (
+                      <li
+                        key={i}
+                        className="border-l-2 border-purple-300 pl-2 text-xs text-slate-600"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-slate-700 truncate">
+                            <BookOpen className="h-3 w-3 inline mr-1" />
+                            {s.documentTitle}
+                          </span>
+                          <span className="font-mono text-purple-700 shrink-0">
+                            {(s.score * 100).toFixed(0)}%
+                          </span>
+                        </div>
+                        {s.heading && <div className="text-slate-500">Mục: {s.heading}</div>}
+                        {s.excerpt && (
+                          <div className="line-clamp-3 text-slate-500">
+                            <Markdown content={s.excerpt} className="text-xs text-slate-500" />
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </Row>
+              )}
+              {output.usedKnowledgeBase === false && (
+                <p className="text-xs text-amber-700 bg-amber-50 rounded px-2 py-1">
+                  Không tìm thấy tài liệu liên quan trong kho tri thức — câu trả lời
+                  dựa hoàn toàn vào mô hình chung.
+                </p>
+              )}
+
               <button
                 type="button"
                 className="btn-ghost text-xs"

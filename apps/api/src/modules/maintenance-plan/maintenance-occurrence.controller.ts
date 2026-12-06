@@ -76,8 +76,8 @@ export class MaintenanceOccurrenceController {
   }
 
   /**
-   * Force-create WO for a PLANNED/OVERDUE occurrence ngay lap tuc.
-   * Race với scheduler tick duoc xu ly boi partial unique `uniq_open_wo_per_occurrence`.
+   * Force-create WO for a PLANNED/OVERDUE occurrence ngày lặp tuc.
+   * Race với scheduler tick được xử lý boi partial unique `uniq_open_wo_per_occurrence`.
    */
   @Post(':id/generate-now')
   @Permissions(Permission.MAINTENANCE_PLAN_MANAGE)
@@ -85,7 +85,7 @@ export class MaintenanceOccurrenceController {
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id', new ParseUUIDPipe()) id: string,
   ) {
-    // Reuse scheduler tick: no se xu ly occurrence nay neu due.
+    // Reuse scheduler tick: no sẽ xử lý occurrence này nếu due.
     const result = await runSchedulerTick(this.prisma as unknown as PrismaService);
     const occ = await this.prisma.maintenance_occurrences.findUnique({
       where: { id },

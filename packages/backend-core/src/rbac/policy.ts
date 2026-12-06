@@ -43,12 +43,12 @@ export function isInScope(
 }
 
 /**
- * Q-07 (Doc04 §7 + plan Q-07): expand LOCATION scope bao gom cac location con
- * (de quy qua parent_id). Tra ve Set<UUID> gom ca location goc.
+ * Q-07 (Doc04 §7 + plan Q-07): expand LOCATION scope bảo gom các location còn
+ * (để quy qua parent_id). Trả về Set<UUID> gom cả location goc.
  *
- * Caller (service) can truyen:
+ * Caller (service) cần truyền:
  *   prisma.locationIds(roots) -> Set<string>
- * roi gan vao PolicyContext.scope.locationIds truoc khi isInScope().
+ * roi gắn vào PolicyContext.scope.locationIds trước khi isInScope().
  *
  * Implementation: SQL CTE recursive (parent_id tree).
  * Caller: `expandLocationSubtree(prisma, ['<root-uuid>'])`.

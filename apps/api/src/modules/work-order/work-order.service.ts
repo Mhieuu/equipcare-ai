@@ -7,12 +7,17 @@ import {
   markStarted,
   markCompleted,
   markCancelled,
+  nextDailyCode,
+  isUniqueCodeViolation,
+  isUniqueIncidentViolation,
+  toUserBrief,
+  toIso,
   writeAudit,
-  computeActiveElapsed,
-  isOverdue,
-  type SlaInterval,
+  type UserRow,
 } from '@equipcare/backend-core';
 import { PrismaService } from '../../prisma/prisma.service';
+import { WorkOrderSlaService } from './work-order-sla.service';
+import { WorkOrderPartService } from './work-order-part.service';
 import {
   WorkOrderStatus,
   WorkOrderStatusLabel,
@@ -36,19 +41,19 @@ import type {
 /**
  * WorkOrderService — M5 (Doc02 section FR-WO-01..09).
  *
- * Tinh nang:
- *  - CRUD co ban (Doc04 section 5.4)
+ * Tính nang:
+ *  - CRUD có bản (Doc04 section 5.4)
  *  - Lifecycle state machine (backend-core/work-order.machine.ts)
  *  - Side-effects: timestamps (started_at/completed_at/cancelled_at/by/reason)
  *  - Pause/Resume qua work_order_notes (noteType PAUSE_START/PAUSE_END)
- *  - Auto-resolve incident khi WO REPAIR cuoi cung -> COMPLETED (Doc04 section 5.5)
+ *  - Auto-resolve incident khi WO REPAIR cuoi cũng -> COMPLETED (Doc04 section 5.5)
  *  - Partial unique incident_id (Doc04 DB-03) - service translate loi P2002 thanh AppError
  *  - Optimistic lock row_version (R-04)
  *  - SLA pause-aware (Q-04)
  *
  * Permission check do controller ap @Permissions().
  */
-/** 1 ghi chu/ghi chu pause tren phieu cong viec (doc cho DTO mapper). */
+/** 1 ghi chú/ghi chú pause trên phiếu công việc (đọc cho DTO mapper). */
 interface WorkOrderNoteRow {
   id: string;
   note_type: string;
@@ -59,19 +64,63 @@ interface WorkOrderNoteRow {
   author?: { id: string; login_name: string; full_name: string } | null;
 }
 
+/** Quan he asset / incident gắn với phiếu công việc (đọc cho DTO mapper). */
+interface WorkOrderRefRow {
+  id: string;
+  code: string;
+  name?: string;
+}
+
+/**
+ * Shape 1 phiếu công việc cho list view.
+ *
+ * `assignee` / `incident` / `asset` lấy o query list; `created_by_user`,
+ * `cancelled_by_user`, `notes` chỉ có o query detail.
+ */
+interface WorkOrderRow {
+  id: string;
+  code: string;
+  kind: string;
+  status: string;
+  priority_code?: string | null;
+  due_at?: Date | string | null;
+  created_at: Date | string;
+  row_version: number;
+  asset?: WorkOrderRefRow | null;
+  assignee?: UserRow | null;
+  incident?: WorkOrderRefRow | null;
+}
+
+/** Shape 1 phiếu công việc cho detail view (đầy đủ). */
+interface WorkOrderDetailRow extends WorkOrderRow {
+  creation_mode?: string;
+  description?: string | null;
+  started_at?: Date | string | null;
+  completed_at?: Date | string | null;
+  cancelled_at?: Date | string | null;
+  cancelled_by_user?: UserRow | null;
+  cancel_reason?: string | null;
+  department_snapshot?: WorkOrderRefRow | null;
+  confirmed_cause?: string | null;
+  action_taken?: string | null;
+  result_summary?: string | null;
+  checklist_snapshot?: unknown;
+  checklist_results?: unknown;
+  downtime_start?: Date | string | null;
+  downtime_end?: Date | string | null;
+  created_by_user?: UserRow | null;
+  notes?: WorkOrderNoteRow[];
+}
+
 @Injectable()
 export class WorkOrderService {
   private readonly logger = new Logger(WorkOrderService.name);
 
-  /** SLA defaults (seconds). Override bang system_settings.sla.{priority}. */
-  private readonly slaDefaults: Record<string, number> = {
-    CRITICAL: 1 * 60 * 60, // 1h
-    HIGH: 4 * 60 * 60, // 4h
-    MEDIUM: 24 * 60 * 60, // 24h
-    LOW: 72 * 60 * 60, // 72h
-  };
-
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly slaService: WorkOrderSlaService,
+    private readonly partService: WorkOrderPartService,
+  ) {}
 
   // ===========================================================================
   // CRUD
@@ -122,7 +171,7 @@ export class WorkOrderService {
   }
 
   async create(dto: CreateWorkOrderDto, actorId: string) {
-    // 1) Verify FK: asset, incident, assignee, department (snapshot tu asset)
+    // 1) Verify FK: asset, incident, assignee, department (snapshot từ asset)
     const asset = await this.prisma.assets.findUnique({
       where: { id: dto.assetId },
     });
@@ -149,62 +198,70 @@ export class WorkOrderService {
       }
     }
 
-    // 2) due_at: neu khong cung cap, mac dinh theo priority SLA
+    // 2) due_at: nếu không cung cấp, mặc định theo priority SLA
     let dueAt = dto.dueAt ? new Date(dto.dueAt) : null;
     if (!dueAt) {
-      const slaSec = await this.getSlaSeconds(dto.priorityCode);
+      const slaSec = await this.slaService.getSlaSeconds(dto.priorityCode);
       dueAt = new Date(Date.now() + slaSec * 1000);
     }
 
     // 3) code generation: WO-yyyymmdd-XXXXX
+    //    Dùng max(num) hiện tại thay vì count() + 1 (count bị lệch khi có bản
+    //    ghi bị xoá → sinh code trùng → P2002). Có retry khi trùng do race.
     const ymd = this.todayYmd();
-    const count = await this.prisma.work_orders.count({
-      where: { code: { startsWith: `WO-${ymd}-` } },
-    });
-    const code = `WO-${ymd}-${String(count + 1).padStart(5, '0')}`;
 
-    // 4) Try create; P2002 (unique incident_id) -> 422 conflict
-    try {
-      const created = await this.prisma.work_orders.create({
-        data: {
-          code,
-          asset_id: dto.assetId,
-          kind: dto.kind,
-          incident_id: dto.incidentId ?? null,
-          assignee_id: dto.assigneeId ?? null,
-          created_by: actorId,
-          creation_mode: dto.creationMode,
-          description: dto.description,
-          priority_code: dto.priorityCode,
-          due_at: dueAt,
-          department_id_snapshot: asset.department_id,
-          downtime_start: dto.downtimeStart ? new Date(dto.downtimeStart) : null,
-          checklist_snapshot: (dto.checklist ?? []) as Prisma.InputJsonValue,
-          status: dto.assigneeId ? WorkOrderStatus.ASSIGNED : WorkOrderStatus.NEW,
-          started_at: dto.assigneeId ? new Date() : null,
-        },
-      });
-      await writeAudit({
-        actorId,
-        actorType: 'USER',
-        action: 'work_order.create',
-        objectType: 'WorkOrder',
-        objectKey: created.id,
-        correlationKey: created.id,
-        newValue: { code, kind: dto.kind, priority: dto.priorityCode },
-      });
-      return this.get(created.id);
-    } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError) {
-        if (e.code === 'P2002' && dto.incidentId) {
-          // Partial unique uniq_open_repair_per_incident
+    // 4) Try create; P2002 (unique incident_id) -> 409 conflict
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = await nextDailyCode(this.prisma, 'work_orders', 'WO', ymd);
+      try {
+        const created = await this.prisma.work_orders.create({
+          data: {
+            code,
+            asset_id: dto.assetId,
+            kind: dto.kind,
+            incident_id: dto.incidentId ?? null,
+            assignee_id: dto.assigneeId ?? null,
+            created_by: actorId,
+            creation_mode: dto.creationMode,
+            description: dto.description,
+            priority_code: dto.priorityCode,
+            due_at: dueAt,
+            department_id_snapshot: asset.department_id,
+            downtime_start: dto.downtimeStart ? new Date(dto.downtimeStart) : null,
+            checklist_snapshot: (dto.checklist ?? []) as Prisma.InputJsonValue,
+            status: dto.assigneeId ? WorkOrderStatus.ASSIGNED : WorkOrderStatus.NEW,
+            started_at: dto.assigneeId ? new Date() : null,
+          },
+        });
+        await writeAudit({
+          actorId,
+          actorType: 'USER',
+          action: 'work_order.create',
+          objectType: 'WorkOrder',
+          objectKey: created.id,
+          correlationKey: created.id,
+          newValue: { code, kind: dto.kind, priority: dto.priorityCode },
+        });
+        return this.get(created.id);
+      } catch (e) {
+        // Partial unique `uniq_open_repair_per_incident` → trùng incident, không
+        // phải trùng code → trả 409 luôn, không retry.
+        if (isUniqueIncidentViolation(e)) {
           throw AppError.conflict('Incident da co Work Order REPAIR dang mo', {
             incidentId: dto.incidentId,
           });
         }
+        // Trùng `code` (race condition giữa 2 request) → thử lại với mã kế tiếp.
+        if (isUniqueCodeViolation(e)) {
+          this.logger.warn(
+            `work_orders: code collision on ${code}, retrying (attempt ${attempt + 1})`,
+          );
+          continue;
+        }
+        throw e;
       }
-      throw e;
     }
+    throw AppError.conflict('Khong tao duoc Work Order do trung ma, vui long thu lai');
   }
 
   // ===========================================================================
@@ -247,7 +304,7 @@ export class WorkOrderService {
       Object.assign(patch, markCancelled(actorId, reason));
     }
 
-    // Apply with optimistic lock; P2025 neu row bi xoa trong luc update
+    // Apply with optimistic lock; P2025 nếu row bị xóa trong luc update
     const updated = await this.prisma.work_orders.update({
       where: { id, row_version: wo.row_version },
       data: patch,
@@ -264,16 +321,16 @@ export class WorkOrderService {
       newValue: { status: to, reason: dto.reason ?? null },
     });
 
-    // Side-effect: neu COMPLETED + REPAIR va incident con IN_PROGRESS/NEW/...
-    // -> incident tu chuyen RESOLVED (Doc04 section 5.5 + M5 plan section 12.2).
+    // Side-effect: nếu COMPLETED + REPAIR và incident còn IN_PROGRESS/NEW/...
+    // -> incident từ chuyển RESOLVED (Doc04 section 5.5 + M5 plan section 12.2).
     if (to === WorkOrderStatus.COMPLETED && wo.kind === WorkOrderType.REPAIR && wo.incident_id) {
       await this.tryResolveIncidentOnComplete(actorId, wo.incident_id);
     }
 
     // Q-01 side-effects khi WO CANCELLED:
     //   1. Approval PENDING/INFO_REQUESTED -> CANCELLED (auto).
-    //   2. REPAIR WO cancel: incident chuyen trang thai theo cancel reason
-    //      (Doc04 Q-01: 'need_info_from_reporter' -> AWAITING_INFO, khac -> NEW).
+    //   2. REPAIR WO cancel: incident chuyển trạng thái theo cancel reason
+    //      (Doc04 Q-01: 'need_info_from_reporter' -> AWAITING_INFO, khác -> NEW).
     //   3. MAINTENANCE WO cancel: occurrence -> SKIPPED (ly do WO_CANCELLED).
     if (to === WorkOrderStatus.CANCELLED) {
       await this.handleWorkOrderCancellation(actorId, wo, dto.reason ?? '');
@@ -328,8 +385,8 @@ export class WorkOrderService {
   }
 
   /**
-   * Complete (FR-WO-08) — chi tiet ket qua.
-   * Neu state khong phai IN_PROGRESS, tu transition qua COMPLETED.
+   * Complete (FR-WO-08) — chỉ tiết kết quả.
+   * Nếu state không phải IN_PROGRESS, từ transition qua COMPLETED.
    */
   async complete(actorId: string, id: string, dto: CompleteWorkOrderDto) {
     const wo = await this.prisma.work_orders.findUnique({ where: { id } });
@@ -337,11 +394,11 @@ export class WorkOrderService {
 
     const from = wo.status as WorkOrderStatus;
 
-    // Tu IN_PROGRESS -> COMPLETED (qua state machine)
+    // Từ IN_PROGRESS -> COMPLETED (qua state machine)
     if (from !== WorkOrderStatus.IN_PROGRESS) {
-      // Cho phep NEW/ASSIGNED -> COMPLETED neu co result summary (FR-WO-08)?
-      // Theo state machine: chi IN_PROGRESS -> COMPLETED. Neu can shortcut, caller
-      // phai transition truoc.
+      // Cho phép NEW/ASSIGNED -> COMPLETED nếu có result summary (FR-WO-08)?
+      // Theo state machine: chỉ IN_PROGRESS -> COMPLETED. Nếu cần shortcut, caller
+      // phải transition trước.
       throw AppError.unprocessable('WO_INVALID_TRANSITION', 'Chi COMPLETED tu IN_PROGRESS', {
         from,
         to: WorkOrderStatus.COMPLETED,
@@ -374,7 +431,7 @@ export class WorkOrderService {
       newValue: { status: WorkOrderStatus.COMPLETED },
     });
 
-    // Auto-resolve incident neu REPAIR
+    // Auto-resolve incident nếu REPAIR
     if (wo.kind === WorkOrderType.REPAIR && wo.incident_id) {
       await this.tryResolveIncidentOnComplete(actorId, wo.incident_id);
     }
@@ -398,7 +455,7 @@ export class WorkOrderService {
     const wo = await this.prisma.work_orders.findUnique({ where: { id } });
     if (!wo) throw AppError.notFound('Khong tim thay Work Order', { id });
 
-    // Alias: frontend co the gui `body` thay cho `note`.
+    // Alias: frontend có thể gửi `body` thay cho `note`.
     const noteText = dto.note ?? dto.body;
     if (!noteText) {
       throw AppError.unprocessable('WO_NOTE_REQUIRED', 'Ghi chu khong duoc de trong', {
@@ -406,7 +463,7 @@ export class WorkOrderService {
       });
     }
 
-    // `pauseReason` co the duoc suy ra tu `body` neu body la mot PauseReason hop le.
+    // `pauseReason` có thể được suy ra từ `body` nếu body là một PauseReason hop le.
     const pauseReason =
       dto.pauseReason ??
       (dto.noteType === WorkOrderNoteType.PAUSE_START &&
@@ -414,7 +471,7 @@ export class WorkOrderService {
         ? (noteText as PauseReason)
         : undefined);
 
-    // PAUSE_START bat buoc co pause_reason
+    // PAUSE_START bật buoc có pause_reason
     if (dto.noteType === WorkOrderNoteType.PAUSE_START && !pauseReason) {
       throw AppError.unprocessable(
         'WO_PAUSE_REQUIRES_REASON',
@@ -423,7 +480,7 @@ export class WorkOrderService {
       );
     }
 
-    // PAUSE_END: phai co PAUSE_START dang mo
+    // PAUSE_END: phải có PAUSE_START đang mở
     if (dto.noteType === WorkOrderNoteType.PAUSE_END) {
       const openPause = await this.prisma.work_order_notes.findFirst({
         where: { work_order_id: id, note_type: WorkOrderNoteType.PAUSE_START },
@@ -434,7 +491,7 @@ export class WorkOrderService {
           workOrderId: id,
         });
       }
-      // Co PAUSE_END sau PAUSE_START gan nhat -> khong can check ordered (UI flow).
+      // Có PAUSE_END sau PAUSE_START gắn nhất -> không cần check ordered (UI flow).
     }
 
     const created = await this.prisma.work_order_notes.create({
@@ -467,54 +524,14 @@ export class WorkOrderService {
   // SLA status (Doc02 section FR-WO-10, plan Q-04)
   // ===========================================================================
 
+  /**
+   * Trạng thái SLA của phiếu công việc.
+   *
+   * Logic tính thời gian nam o `WorkOrderSlaService` — service này chỉ
+   * chuyển tiếp để giữ API endpoint o day.
+   */
   async getSlaStatus(id: string) {
-    const wo = await this.prisma.work_orders.findUnique({
-      where: { id },
-      include: {
-        notes: {
-          where: {
-            note_type: {
-              in: [
-                WorkOrderNoteType.PAUSE_START,
-                WorkOrderNoteType.PAUSE_END,
-                WorkOrderNoteType.WAITING_APPROVAL_START,
-                WorkOrderNoteType.WAITING_APPROVAL_END,
-              ],
-            },
-          },
-          orderBy: { created_at: 'asc' },
-        },
-      },
-    });
-    if (!wo) throw AppError.notFound('Khong tim thay Work Order', { id });
-
-    const slaSeconds = await this.getSlaSeconds(wo.priority_code);
-    const { pauseIntervals, waitingApprovalIntervals } = this.buildSlaIntervals(wo.notes);
-
-    const slaStartedAt = wo.started_at ?? wo.created_at;
-    const activeElapsed = computeActiveElapsed({
-      slaStartedAt,
-      pauseIntervals,
-      waitingApprovalIntervals,
-    });
-
-    const status = wo.status as WorkOrderStatus;
-    const overdue = isOverdue(status, slaSeconds, activeElapsed);
-    const remainingSeconds = Math.max(0, slaSeconds - activeElapsed);
-
-    return {
-      workOrderId: id,
-      priority: wo.priority_code,
-      slaSeconds,
-      slaStartedAt: slaStartedAt.toISOString(),
-      status,
-      activeElapsedSeconds: activeElapsed,
-      remainingSeconds,
-      isOverdue: overdue,
-      pauseSeconds: pauseIntervals.length > 0 ? this.sumSeconds(pauseIntervals) : 0,
-      waitingApprovalSeconds:
-        waitingApprovalIntervals.length > 0 ? this.sumSeconds(waitingApprovalIntervals) : 0,
-    };
+    return this.slaService.getStatus(id);
   }
 
   // ===========================================================================
@@ -522,8 +539,8 @@ export class WorkOrderService {
   // ===========================================================================
 
   /**
-   * Khi WO REPAIR COMPLETED -> neu khong con WO REPAIR khac dang mo cho incident
-   * -> tu chuyen incident -> RESOLVED (Doc04 section 5.5).
+   * Khi WO REPAIR COMPLETED -> nếu không còn WO REPAIR khác đang mở cho incident
+   * -> từ chuyển incident -> RESOLVED (Doc04 section 5.5).
    *
    * Side-effects:
    *  - incident.resolved_at = now
@@ -589,13 +606,13 @@ export class WorkOrderService {
   // ---------------------------------------------------------------------------
   // Q-01 side-effects khi WO CANCELLED:
   //   (a) Approval PENDING (status IN SUBMITTED, INFO_REQUESTED) -> CANCELLED.
-  //       (APPROVED/REJECTED/CANCELLED khong dong).
-  //   (b) REPAIR WO cancel: con WO REPAIR mo khac? giu incident nguyen trang thai.
-  //       Khong con WO REPAIR mo?:
-  //         - reason chua 'need_info_from_reporter' (case-insensitive) -> AWAITING_INFO.
-  //         - ly do khac -> NEW (re-dispatch khi can).
-  //   (c) MAINTENANCE WO cancel: occurrence (neu co) -> SKIPPED (reason WO_CANCELLED).
-  // Tat ca thuc hien trong transaction de audit + message + update atomic.
+  //       (APPROVED/REJECTED/CANCELLED không đóng).
+  //   (b) REPAIR WO cancel: còn WO REPAIR mở khác? giữ incident nguyen trạng thái.
+  //       Không còn WO REPAIR mở?:
+  //         - reason chưa 'need_info_from_reporter' (case-insensitive) -> AWAITING_INFO.
+  //         - ly do khác -> NEW (re-dispatch khi cần).
+  //   (c) MAINTENANCE WO cancel: occurrence (nếu có) -> SKIPPED (reason WO_CANCELLED).
+  // Tắt cả thực hiện trong transaction để audit + message + update atomic.
   // 'replaced_by_work_order_id' deferred theo plan Q-01 (P1).
   // ---------------------------------------------------------------------------
   private async handleWorkOrderCancellation(
@@ -617,7 +634,7 @@ export class WorkOrderService {
       select: { id: true, status: true },
     });
     for (const ap of pendingApprovals) {
-      // Lay revision hien tai (latest) de tao event
+      // Lấy revision hiện tại (latest) để tạo event
       const latestRevision = await this.prisma.approval_revisions.findFirst({
         where: { approval_id: ap.id },
         orderBy: { revision_no: 'desc' },
@@ -653,7 +670,7 @@ export class WorkOrderService {
       });
     }
 
-    // (b) REPAIR WO cancel: cap nhat incident neu khong con WO REPAIR mo.
+    // (b) REPAIR WO cancel: cấp nhất incident nếu không còn WO REPAIR mở.
     if (wo.kind === WorkOrderType.REPAIR && wo.incident_id) {
       const openRepairCount = await this.prisma.work_orders.count({
         where: {
@@ -715,7 +732,7 @@ export class WorkOrderService {
     }
 
     // (c) MAINTENANCE WO cancel: occurrence -> SKIPPED.
-    // maintenance_occurrences khong co cot skip_reason, ghi vao audit.
+    // maintenance_occurrences không có cot skip_reason, ghi vào audit.
     if (wo.kind === WorkOrderType.MAINTENANCE && wo.occurrence_id) {
       const occ = await this.prisma.maintenance_occurrences.findUnique({
         where: { id: wo.occurrence_id },
@@ -741,61 +758,13 @@ export class WorkOrderService {
     }
   }
 
-  /** Build SlaInterval[] tu note timeline. Moi note PAUSE_START mo mot interval; PAUSE_END dong. */
-  private buildSlaIntervals(notes: Array<{ note_type: string; created_at: Date }>): {
-    pauseIntervals: SlaInterval[];
-    waitingApprovalIntervals: SlaInterval[];
-  } {
-    const pauseIntervals: SlaInterval[] = [];
-    const waitingApprovalIntervals: SlaInterval[] = [];
-    let openPause: SlaInterval | null = null;
-    let openWait: SlaInterval | null = null;
-    for (const n of notes) {
-      if (n.note_type === WorkOrderNoteType.PAUSE_START) {
-        openPause = { startedAt: n.created_at, endedAt: null };
-        pauseIntervals.push(openPause);
-      } else if (n.note_type === WorkOrderNoteType.PAUSE_END && openPause) {
-        openPause.endedAt = n.created_at;
-        openPause = null;
-      } else if (n.note_type === WorkOrderNoteType.WAITING_APPROVAL_START) {
-        openWait = { startedAt: n.created_at, endedAt: null };
-        waitingApprovalIntervals.push(openWait);
-      } else if (n.note_type === WorkOrderNoteType.WAITING_APPROVAL_END && openWait) {
-        openWait.endedAt = n.created_at;
-        openWait = null;
-      }
-    }
-    return { pauseIntervals, waitingApprovalIntervals };
-  }
-
-  private sumSeconds(intervals: SlaInterval[]): number {
-    let total = 0;
-    for (const i of intervals) {
-      const end = i.endedAt ?? new Date();
-      total += Math.max(0, Math.floor((end.getTime() - i.startedAt.getTime()) / 1000));
-    }
-    return total;
-  }
-
-  /** Lay SLA seconds tu system_settings, fallback theo priority. */
-  private async getSlaSeconds(priority: string): Promise<number> {
-    const row = await this.prisma.system_settings.findUnique({
-      where: { key: `sla.${priority.toLowerCase()}_seconds` },
-    });
-    if (row) {
-      const n = Number(row.value);
-      if (Number.isFinite(n) && n > 0) return n;
-    }
-    return this.slaDefaults[priority] ?? this.slaDefaults.MEDIUM;
-  }
-
   private todayYmd(): string {
     const now = new Date();
     return `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}${String(now.getUTCDate()).padStart(2, '0')}`;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private toListDto(w: any) {
+  /** User relation -> { id, loginName, fullName }. */
+  private toListDto(w: WorkOrderRow) {
     const status = w.status as WorkOrderStatus;
     return {
       id: w.id,
@@ -804,39 +773,26 @@ export class WorkOrderService {
       status,
       statusLabel: WorkOrderStatusLabel[status],
       priorityCode: w.priority_code,
-      dueAt: w.due_at instanceof Date ? w.due_at.toISOString() : w.due_at,
+      dueAt: toIso(w.due_at),
       asset: w.asset ?? null,
-      assignee: this.toUserBrief(w.assignee),
+      assignee: toUserBrief(w.assignee),
       incident: w.incident ?? null,
       rowVersion: w.row_version,
       createdAt: w.created_at instanceof Date ? w.created_at.toISOString() : w.created_at,
     };
   }
 
-  /** User relation -> { id, loginName, fullName } (hoac null). */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private toUserBrief(u: any) {
-    if (!u) return null;
-    return {
-      id: u.id,
-      loginName: u.login_name,
-      fullName: u.full_name,
-      login_name: u.login_name,
-      full_name: u.full_name,
-    };
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private toDetailDto(w: any) {
+  /** Work order -> camelCase cho detail view (kem notes, SLA, checklist). */
+  private toDetailDto(w: WorkOrderDetailRow) {
     const base = this.toListDto(w);
     return {
       ...base,
       creationMode: w.creation_mode as WorkOrderCreationMode,
       description: w.description,
-      startedAt: w.started_at?.toISOString() ?? null,
-      completedAt: w.completed_at?.toISOString() ?? null,
-      cancelledAt: w.cancelled_at?.toISOString() ?? null,
-      cancelledBy: this.toUserBrief(w.cancelled_by_user),
+      startedAt: toIso(w.started_at),
+      completedAt: toIso(w.completed_at),
+      cancelledAt: toIso(w.cancelled_at),
+      cancelledBy: toUserBrief(w.cancelled_by_user),
       cancelReason: w.cancel_reason ?? null,
       department: w.department_snapshot ?? null,
       confirmedCause: w.confirmed_cause ?? null,
@@ -844,21 +800,20 @@ export class WorkOrderService {
       resultSummary: w.result_summary ?? null,
       checklistSnapshot: w.checklist_snapshot ?? [],
       checklistResults: w.checklist_results ?? [],
-      downtimeStart: w.downtime_start?.toISOString() ?? null,
-      downtimeEnd: w.downtime_end?.toISOString() ?? null,
-      createdBy: this.toUserBrief(w.created_by_user),
+      downtimeStart: toIso(w.downtime_start),
+      downtimeEnd: toIso(w.downtime_end),
+      createdBy: toUserBrief(w.created_by_user),
       slaStatus: this.computeSlaStatus(w),
       notes: (w.notes ?? []).map((n: WorkOrderNoteRow) => ({
         id: n.id,
         noteType: n.note_type,
         pauseReason: n.pause_reason,
-        // FE doc `body`; giu alias `note` cho client cu.
+        // FE đọc `body`; giữ alias `note` cho client cu.
         body: n.note,
         authorName: n.author?.full_name ?? 'Hệ thống',
         authorId: n.author_id,
         createdAt: n.created_at instanceof Date ? n.created_at.toISOString() : n.created_at,
         note: n.note,
-        note_type: n.note_type,
       })),
     };
   }
@@ -866,46 +821,16 @@ export class WorkOrderService {
   /**
    * SLA countdown cho UI (Doc02 FR-WO-04).
    *
-   * - Chi dem trong trang thai "dang chay" (NEW/IN_PROGRESS/PAUSED/ON_HOLD).
-   * - `activeElapsedSeconds`: thoi gian da troi qua (khong ke thoi gian pause).
-   * - `remainingSeconds`: duoi 0 => qua han.
+   * Logic tính thời gian nam o `WorkOrderSlaService.computeCountdown` — service
+   * này chỉ chuyển tiếp để cả 2 nói dùng chung một công thuc.
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private computeSlaStatus(w: any) {
-    const active: string[] = [WorkOrderStatus.NEW, WorkOrderStatus.IN_PROGRESS];
-    if (!active.includes(String(w.status))) return null;
-
-    const now = Date.now();
-    const started = w.started_at
-      ? new Date(w.started_at).getTime()
-      : new Date(w.created_at).getTime();
-    const due = w.due_at ? new Date(w.due_at).getTime() : null;
-
-    // Tong thoi gian pause tich luy tu cac note PAUSE_START/PAUSE_END.
-    const notes = (w.notes ?? []) as Array<{ note_type: string; created_at: Date | string }>;
-    let pauseMs = 0;
-    let pauseStartedAt: number | null = null;
-    for (const n of [...notes].sort(
-      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-    )) {
-      if (n.note_type === WorkOrderNoteType.PAUSE_START) {
-        pauseStartedAt = new Date(n.created_at).getTime();
-      } else if (n.note_type === WorkOrderNoteType.PAUSE_END && pauseStartedAt !== null) {
-        pauseMs += new Date(n.created_at).getTime() - pauseStartedAt;
-        pauseStartedAt = null;
-      }
-    }
-    if (pauseStartedAt !== null) pauseMs += now - pauseStartedAt;
-
-    const activeElapsedSeconds = Math.max(0, Math.floor((now - started - pauseMs) / 1000));
-    const remainingSeconds = due === null ? 0 : Math.floor((due - now - pauseMs) / 1000);
-
-    return {
-      isOverdue: due !== null && remainingSeconds < 0,
-      activeElapsedSeconds,
-      remainingSeconds,
-      pauseSeconds: Math.floor(pauseMs / 1000),
-    };
+  private computeSlaStatus(w: WorkOrderDetailRow) {
+    return WorkOrderSlaService.computeCountdown(
+      String(w.status),
+      w.started_at ?? w.created_at,
+      w.due_at,
+      w.notes ?? [],
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -913,7 +838,9 @@ export class WorkOrderService {
   // -------------------------------------------------------------------------
 
   /**
-   * Upsert 1 work_order_parts row cho WO. Moi WO chi co 1 row/part (UNIQUE).
+   * Upsert 1 work_order_parts row cho WO. Mới WO chỉ có 1 row/part (UNIQUE).
+   *
+   * Logic nam o `WorkOrderPartService` — service này chỉ chuyển tiếp.
    */
   async planPart(
     actorId: string,
@@ -922,78 +849,10 @@ export class WorkOrderService {
     plannedQuantity: number,
     note?: string | null,
   ) {
-    if (!Number.isFinite(plannedQuantity) || plannedQuantity < 0) {
-      throw AppError.unprocessable('WO_PART_INVALID_QTY', 'planned_quantity phai >= 0', {
-        plannedQuantity,
-      });
-    }
-    const wo = await this.prisma.work_orders.findUnique({ where: { id: workOrderId } });
-    if (!wo) throw AppError.notFound('Khong tim thay work order', { workOrderId });
-    if (wo.status === 'COMPLETED' || wo.status === 'CANCELLED') {
-      throw AppError.unprocessable(
-        'WO_TERMINAL_NO_PLAN',
-        'WO da terminal, khong the plan them parts',
-        { status: wo.status },
-      );
-    }
-    const part = await this.prisma.parts.findUnique({ where: { id: partId } });
-    if (!part) throw AppError.notFound('Khong tim thay linh kien', { partId });
-
-    const existing = await this.prisma.work_order_parts.findUnique({
-      where: { work_order_id_part_id: { work_order_id: workOrderId, part_id: partId } },
-    });
-
-    let result;
-    if (existing) {
-      result = await this.prisma.work_order_parts.update({
-        where: { id: existing.id },
-        data: {
-          planned_quantity: new Prisma.Decimal(plannedQuantity),
-          note: note ?? null,
-          row_version: { increment: 1 },
-        },
-      });
-    } else {
-      result = await this.prisma.work_order_parts.create({
-        data: {
-          work_order_id: workOrderId,
-          part_id: partId,
-          planned_quantity: new Prisma.Decimal(plannedQuantity),
-          note: note ?? null,
-        },
-      });
-    }
-
-    await writeAudit({
-      actorId,
-      actorType: 'USER',
-      action: 'work_order.plan_part',
-      objectType: 'WorkOrderPart',
-      objectKey: result.id,
-      correlationKey: workOrderId,
-      newValue: { partId, plannedQuantity, note },
-    });
-
-    return this.workOrderPartToDto(result);
+    return this.partService.planPart(actorId, workOrderId, partId, plannedQuantity, note);
   }
 
   async listPlannedParts(workOrderId: string) {
-    const rows = await this.prisma.work_order_parts.findMany({
-      where: { work_order_id: workOrderId },
-      orderBy: [{ created_at: 'asc' }],
-    });
-    return rows.map((r) => this.workOrderPartToDto(r));
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private workOrderPartToDto(p: any) {
-    return {
-      id: p.id,
-      workOrderId: p.work_order_id,
-      partId: p.part_id,
-      plannedQuantity: p.planned_quantity?.toString() ?? '0',
-      note: p.note ?? null,
-      rowVersion: p.row_version,
-    };
+    return this.partService.listPlannedParts(workOrderId);
   }
 }

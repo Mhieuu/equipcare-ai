@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { disconnectPrisma } from '@equipcare/backend-core';
 import {
   INestApplication,
   ValidationPipe,
@@ -10,6 +11,7 @@ import helmet from 'helmet';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { writeAudit } from '@equipcare/backend-core';
+import { cleanupTestData } from './test-cleanup';
 
 /**
  * Helper cho E2E: login admin → token cho request.
@@ -94,9 +96,14 @@ describe('Incident E2E (M4 — TC-INC-01..06)', () => {
   });
 
   afterAll(async () => {
+    // Dọn dữ liệu test (asset, incident, work_order…) để DB không bị nhiễu.
+    if (prisma) await cleanupTestData(prisma);
     if (app) await app.close();
     if (moduleRef) await moduleRef.close();
-  });
+      // Đóng connection pool Prisma — nếu không, event loop còn handle mở và
+    // Jest kết thúc với exit code 1 dù toàn bộ test đều pass.
+    await disconnectPrisma();
+});
 
   function bearer() {
     return { Authorization: `Bearer ${token}` };

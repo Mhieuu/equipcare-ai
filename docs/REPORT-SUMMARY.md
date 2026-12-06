@@ -11,12 +11,12 @@
 
 | Hạng mục | Số file | Số dòng code (LOC) |
 |----------|---------|---------------------|
-| `apps/api/src` (NestJS) | 86 | 8.950 |
-| `apps/web/src` (Next.js) | 43 | 5.009 |
-| `packages/*/src` (shared + backend-core) | 44 | 2.443 |
-| **Tổng mã nguồn sản phẩm** | **173** | **16.402** |
-| `apps/api/test` (E2E) | 18 | 4.825 |
-| **Tổng (kể cả test)** | **191** | **21.227** |
+| `apps/api/src` (NestJS) | 90 | 9.526 |
+| `apps/web/src` (Next.js) | 44 | 5.522 |
+| `packages/*/src` (shared + backend-core) | 52 | 3.528 |
+| **Tổng mã nguồn sản phẩm** | **186** | **18.576** |
+| `apps/api/test` (E2E) | 20 | 5.337 |
+| **Tổng (kể cả test)** | **206** | **23.913** |
 
 > Tỉ lệ mã test : mã sản phẩm ≈ **29%** — độ bao phủ kiểm thử tốt so với
 > đồ án cùng quy mô.
@@ -28,9 +28,10 @@
 | Thành phần | Công nghệ | Phiên bản |
 |------------|-----------|-----------|
 | Frontend | Next.js (App Router) + React + TypeScript + Tailwind + TanStack Query | Next 14 |
-| Backend | NestJS + Prisma ORM + PostgreSQL | NestJS 10.4.4 / Prisma 5.20.0 / PG 16 |
+| Backend | NestJS + Prisma ORM + PostgreSQL + **pgvector** | NestJS 10.4.4 / Prisma 5.20.0 / PG 16 |
 | Auth | JWT access token + refresh token (rotate) + cookie `httpOnly` | — |
 | AI provider | Google Gemini (tích hợp qua interface, có mock provider cho test) | Gemini 3.5 Flash Lite |
+| **RAG** | **pgvector** (HNSW cosine) + **Gemini `text-embedding-004`** (768 chiều) | pgvector/pgvector:pg16 |
 | Runtime | Node.js | 22.11.0 (Alpine) |
 | Quản lý gói | pnpm workspace (monorepo) | 9.12.0 |
 
@@ -38,13 +39,37 @@
 
 | Hạng mục | Số lượng |
 |----------|---------|
-| Bảng trong DB (Prisma model) | **30** |
+| Bảng trong DB (Prisma model) | **32** |
 | Migration đã áp dụng | **12** |
-| Controller (module API) | **16** |
-| Endpoint REST | **87** |
-| Trang UI (App Router `page.tsx`) | **21** |
+| Controller (module API) | **17** |
+| Endpoint REST | **93** |
+| Trang UI (App Router `page.tsx`) | **22** |
 | Vai trò (role) | **5** (ADMIN, MANAGER, TECHNICIAN, USER, SYSTEM) |
-| Mã quyền (permission code) | **49** |
+| Mã quyền (permission code) | **51** |
+
+---
+
+## 2.1. Module RAG — Kho tri thức & truy vấn vector
+
+> Đây là phần bổ sung quan trọng để hệ thống "có tri thức" chứ không chỉ gọi LLM zero-shot.
+
+| Hạng mục | Chi tiết |
+|----------|----------|
+| Vector DB | PostgreSQL **pgvector** — cột `embedding vector(768)`, index **HNSW** (`vector_cosine_ops`) |
+| Embedding model | Gemini `text-embedding-004` (768 chiều, L2-normalize) |
+| Chunking | Heading-aware, 1200 ký tự/chunk, overlap 200 ký tự, giữ đường dẫn heading |
+| Truy vấn | `ORDER BY embedding <=> $q` (cosine distance) → similarity = `1 - distance` |
+| Bảng | `knowledge_documents` (tài liệu nguồn), `knowledge_chunks` (đoạn + vector) |
+| API | `/knowledge/documents`, `/knowledge/search`, `/knowledge/stats` (6 endpoint) |
+| Quyền | `knowledge:read` (xem/tra cứu), `knowledge:manage` (nạp/xoá) |
+| Prompt augmentation | `buildRagContext()` đánh số `[1][2]...` → LLM trích dẫn đúng nguồn |
+| Trích dẫn trong output | `sources[]`: tiêu đề tài liệu, heading, điểm similarity %, trích đoạn |
+| UI | Trang `/knowledge` (thống kê, tra cứu similarity, nạp tài liệu, xoá) + panel nguồn trong AI Triage / Asset Summary |
+| Tài liệu mẫu | 3 SOP seed sẵn: máy bơm, máy nén khí nén, tủ điện động cơ |
+
+**Hành vi an toàn**: RAG là *phao cứu hộ* — kho rỗng hoặc retrieve lỗi thì AI vẫn chạy
+zero-shot và trả `usedKnowledgeBase=false`; nhưng provider embedding thiếu API key thì
+app **exit ngay khi boot**, không fallback im lặng.
 
 ---
 
@@ -52,7 +77,7 @@
 
 | Lớp kiểm thử | Công cụ | Kết quả |
 |---------------|---------|---------|
-| **E2E tự động (CI)** | Jest + Supertest | **109/109 PASS** — 16 suite |
+| **E2E tự động (CI)** | Jest + Supertest | **124/124 PASS** — 18 suite |
 | Kiểm thử HTTP thủ công | PowerShell (`tools/legacy-tests/`) | 133/134 PASS (99.25%) |
 | Kiểm thử UI | Puppeteer + Chrome | 31/31 PASS (100%) |
 
@@ -60,15 +85,15 @@
 
 | Lần | Kết quả |
 |-----|---------|
-| 1 | 16 suite / 109 test — PASS |
-| 2 | 16 suite / 109 test — PASS |
-| 3 | 16 suite / 109 test — PASS |
+| 1 | 18 suite / 124 test — PASS |
+| 2 | 18 suite / 124 test — PASS |
+| 3 | 18 suite / 124 test — PASS |
 
 > Nhờ `test/global-setup.ts` (reset trạng thái admin trước mỗi lần chạy) và
 > gán cứng `NODE_ENV='test'` → bộ test **không còn phụ thuộc kết quả của lần
 > chạy trước**.
 
-### Danh mục 16 test suite
+### Danh mục 18 test suite
 
 | Suite | Nội dung kiểm thử |
 |-------|-------------------|
@@ -88,6 +113,8 @@
 | `q06-budget` | Ngân sách & ghi đè chi phí |
 | `config` | Cấu hình hệ thống |
 | `rate-limit` | Rate limiting (429) — bảo vệ API khi public |
+| **`knowledge`** | **RAG: chunking, nạp tài liệu, vector search, cascade delete, RBAC** |
+| **`ai-rag`** | **RAG: provider bọc, prompt augmentation, trích dẫn nguồn, fallback** |
 
 ---
 
@@ -167,7 +194,7 @@ endpoint này một lần rồi cache. Kết quả: đổi domain chỉ cần re
 | Job | Nội dung |
 |-----|----------|
 | **preflight** | lint → build → typecheck → validate 3 docker-compose (`infra`, `demo`, `prod`) |
-| **test** | Dựng PostgreSQL 16 trên CI → `migrate deploy` → `seed` → chạy **109 test E2E** (`AI_PROVIDER=mock` nên không cần Gemini key) |
+| **test** | Dựng PostgreSQL 16 + **pgvector** trên CI → `migrate deploy` → `seed` → chạy **124 test E2E** (`AI_PROVIDER=mock-rag` nên không cần Gemini key) |
 
 ---
 
@@ -190,7 +217,7 @@ endpoint này một lần rồi cache. Kết quả: đổi domain chỉ cần re
 | Hạng mục | Trạng thái |
 |----------|-----------|
 | Mã nguồn | ✅ Hoàn tất, commit & push lên `origin/main` |
-| Test | ✅ 109/109 pass, ổn định qua 3 lần chạy |
+| Test | ✅ 124/124 pass, ổn định qua 3 lần chạy |
 | Lint / Typecheck / Build | ✅ Sạch |
 | Docker image | ✅ Build thành công cho cả API và Web |
 | Prod stack | ✅ Chạy thật, tất cả service healthy |

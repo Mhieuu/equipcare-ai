@@ -14,7 +14,7 @@ import type { AuthenticatedUser } from '../types/auth-user.type.js';
  * - HOẶC register global qua APP_GUARD (mặc định skip nếu không có
  *   @Permissions metadata, để các endpoint public / auth-only vẫn OK).
  *
- * Lưu ý: PermissionGuard phải chạy SAU JwtAuthGuard (đã có user.permissions).
+ * Lưu ý: PermissionGuard phải chạy Sau JwtAuthGuard (đã có user.permissions).
  * NestJS chạy APP_GUARD theo thứ tự khai báo; với @UseGuards riêng lẻ thì
  * thứ tự là [JwtAuthGuard, PermissionGuard].
  */

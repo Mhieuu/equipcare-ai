@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { disconnectPrisma } from '@equipcare/backend-core';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
@@ -6,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { cleanupTestData } from './test-cleanup';
 
 async function loginAdmin(app: INestApplication) {
   const res = await request(app.getHttpServer())
@@ -95,13 +97,21 @@ describe('Parts + Stock Transactions E2E (M7 - TC-PART-01..07)', () => {
   });
 
   afterAll(async () => {
+    // Dọn dữ liệu test (part, stock_transaction, asset, cost_entry…) để DB
+    // không bị nhiễu mỗi lần chạy test.
+    if (prisma) await cleanupTestData(prisma);
     if (moduleRef) await moduleRef.close();
-  });
+      // Đóng connection pool Prisma — nếu không, event loop còn handle mở và
+    // Jest kết thúc với exit code 1 dù toàn bộ test đều pass.
+    await disconnectPrisma();
+});
 
   // TC-PART-01: CRUD part
   it('TC-PART-01: CRUD part (create, get, list, update)', async () => {
     if (!token) return;
-    const unique = `PART-${Date.now()}`;
+    // LƯU Ý: KHÔNG dùng prefix `PART-` — đó là prefix của linh kiện demo trong
+    // `prisma/demo-seed.ts` (PART-0001…). Dùng `E2E-PART-` để tránh xoá nhầm.
+    const unique = `E2E-PART-${Date.now()}`;
     const createRes = await request(app.getHttpServer())
       .post('/parts')
       .set('Authorization', `Bearer ${token}`)

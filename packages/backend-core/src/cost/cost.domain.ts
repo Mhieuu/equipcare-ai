@@ -20,8 +20,8 @@ import { AppError } from '../errors/app-error.js';
  * Money types: Decimal(18,2) for unit_price; Decimal(18,3) for quantity.
  * All aggregation dùng Prisma Decimal / BigInt via sql.
  *
- * NOTE: M6 chua co parts table (M7), nen net_issued_quantity luon = 0.
- *       Chi check net_cost (Doc04 + Q-06).
+ * NOTE: M6 chưa có parts table (M7), nên net_issued_quantity luôn = 0.
+ *       Chỉ check net_cost (Doc04 + Q-06).
  */
 
 export interface CostEntryCreateInput {
@@ -37,9 +37,9 @@ export interface CostEntryCreateInput {
 }
 
 export interface NetCostBreakdown {
-  /** Sum debit PART cost (theo approval revision cu the neu co). */
+  /** Sum debit PART cost (theo approval revision cu the nếu có). */
   partDebit: Prisma.Decimal;
-  /** Sum debit LABOR cost (M6: khong gan revision — chi tính cho WO-level). */
+  /** Sum debit LABOR cost (M6: không gắn revision — chỉ tính cho WO-level). */
   laborDebit: Prisma.Decimal;
   /** Sum debit OTHER cost. */
   otherDebit: Prisma.Decimal;
@@ -51,7 +51,7 @@ export interface NetCostBreakdown {
 
 /**
  * Q-06 net_cost check (M6).
- * Neu cost entry moi (DEBIT) lam cho revision.other_estimated_cost bi vuot ->
+ * Nếu cost entry mới (DEBIT) làm cho revision.other_estimated_cost bị vuot ->
  * reject 422 APR_EXCEEDS_REVISION_BUDGET.
  */
 export function checkNetCostAgainstRevision(
@@ -74,7 +74,7 @@ export function checkNetCostAgainstRevision(
   }
 }
 
-/** Validate category (database CHECK); chu yeu de base service. */
+/** Validate category (database CHECK); chú yeu để base service. */
 export function assertCostCategory(category: string): Cat {
   if (!Object.values(CostCategory).includes(category as Cat)) {
     throw AppError.unprocessable(
@@ -86,7 +86,7 @@ export function assertCostCategory(category: string): Cat {
   return category as Cat;
 }
 
-/** Tinh net_cost tu list cost_entries (approval_revision_id co the null). */
+/** Tính net_cost từ list cost_entries (approval_revision_id có thể null). */
 export function summarizeNetCost(
   entries: Array<{
     category: string;

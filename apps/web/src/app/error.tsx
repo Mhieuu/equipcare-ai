@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import Link from 'next/link';
 
 /**
- * App Router global error boundary. Required so Next.js doesn't fall back to
+ * App Router global error boundary. Required số Next.js doesn't fall back to
  * the legacy Pages Router /500 page (which has the `<Html>` import issue
  * during static prerender).
  */

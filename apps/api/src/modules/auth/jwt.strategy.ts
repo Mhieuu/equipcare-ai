@@ -8,7 +8,7 @@ import type { AuthenticatedUser } from '../../common/types/auth-user.type.js';
 
 /**
  * JwtStrategy — verify access token từ header `Authorization: Bearer ...`
- * và load permission + scope của user để PermissionGuard dùng ngay.
+ * và load permission + scope của user để PermissionGuard dùng ngày.
  *
  * Token chứa:
  *   - sub: user.id

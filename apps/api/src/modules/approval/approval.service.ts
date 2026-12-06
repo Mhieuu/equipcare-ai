@@ -4,6 +4,7 @@ import {
   AppError,
   assertApprovalTransition,
   resolveTargetState,
+  toUserBrief,
   writeAudit,
 } from '@equipcare/backend-core';
 import {
@@ -16,13 +17,17 @@ import {
 } from '@equipcare/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
+  nextDailyCode,
+  isUniqueCodeViolation,
+} from '@equipcare/backend-core';
+import {
   CreateApprovalDto,
   UpdateDraftApprovalDto,
   ApprovalActionDto,
   ListApprovalsQueryDto,
 } from './dto/approval.dto';
 
-/** Input dong yeu xuat kho cho 1 revision (Q-06). */
+/** Input đóng yeu xuất kho cho 1 revision (Q-06). */
 interface ApprovalRevisionPartInput {
   partId: string;
   quantity?: number;
@@ -30,25 +35,35 @@ interface ApprovalRevisionPartInput {
   requiresApproval?: boolean;
 }
 
-/** Shape 1 dong `approval_revision_parts` + part lien quan (doc cho DTO mapper). */
+/**
+ * Shape 1 đóng `approval_revision_parts` + part liên quan (đọc cho DTO mapper).
+ *
+ * Query list chỉ select `quantity` + `unit_price`; query detail lấy đầy đủ.
+ * Các trường chỉ có o query detail được khai bảo optional.
+ */
 interface ApprovalRevisionPartRow {
-  part_id: string;
+  part_id?: string;
   quantity: { toString(): string };
   unit_price: { toString(): string };
-  part_name_snapshot: string;
-  requires_approval_snapshot: boolean;
+  part_name_snapshot?: string;
+  requires_approval_snapshot?: boolean;
   part?: { id: string; code: string; name: string } | null;
 }
 
-/** Shape 1 revision kem danh sach parts. */
+/**
+ * Shape 1 revision kem danh sách parts.
+ *
+ * `action_plan` và `created_at` chỉ có o revision đầy đủ (`get()`); query list
+ * chỉ lấy subset để tiet io truy vấn. Vì vay hai trường này optional.
+ */
 interface ApprovalRevisionRow {
   id: string;
   revision_no: number;
   reason: string;
-  action_plan: string;
+  action_plan?: string;
   other_estimated_cost: { toString(): string } | null;
   submitted_at: Date | string | null;
-  created_at: Date | string;
+  created_at?: Date | string;
   parts?: ApprovalRevisionPartRow[];
 }
 
@@ -62,23 +77,57 @@ interface ApprovalEventRow {
   actor?: { id: string; login_name: string; full_name: string } | null;
 }
 
+/** Work Order liên quan, lấy phong bản cho list view. */
+interface ApprovalWorkOrderRow {
+  id: string;
+  code: string;
+  description?: string | null;
+  status: string;
+  priority_code?: string | null;
+  asset?: { id: string; code: string; name: string } | null;
+}
+
+/**
+ * Shape approval cho list view (chỉ lấy revision mới nhất).
+ *
+ * `asset` không có san trong select của `list()` — chỉ `get()` mới lấy.
+ * Vì vay kieu `asset` là optional để cũng một interface dùng được cho cả hai.
+ */
+interface ApprovalListRow {
+  id: string;
+  code: string;
+  status: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+  row_version: number;
+  proposer?: { id: string; login_name: string; full_name: string } | null;
+  work_order?: ApprovalWorkOrderRow | null;
+  revisions?: ApprovalRevisionRow[];
+}
+
+/** Shape approval cho detail view (đầy đủ revision + events). */
+interface ApprovalDetailRow extends ApprovalListRow {
+  revisions?: ApprovalRevisionRow[];
+  events?: ApprovalEventRow[];
+}
+
 /**
  * ApprovalService - M6 (Doc04 section 5.7).
  *
- * Day du lifecycle:
- *   - createDraft: tao approval (DRAFT) + revision_no=1
- *   - updateDraft: chinh sua revision_no hien tai (khong them revision moi)
+ * Đầy đủ lifecycle:
+ *   - createDraft: tạo approval (DRAFT) + revision_no=1
+ *   - updateDraft: chinh sửa revision_no hiện tại (không thêm revision mới)
  *   - submit: DRAFT -> SUBMITTED, ghi SUBMITTED event
  *   - requestInfo: SUBMITTED -> INFO_REQUESTED
  *   - approve: SUBMITTED -> APPROVED (FR-APR-09 self-approval via DB trigger)
  *   - reject: SUBMITTED -> REJECTED
  *   - cancel: DRAFT|SUBMITTED|INFO_REQUESTED -> CANCELLED
- *   - newRevision: APPROVED|REJECTED|INFO_REQUESTED -> DRAFT (them revision_no+1)
+ *   - newRevision: APPROVED|REJECTED|INFO_REQUESTED -> DRAFT (thêm revision_no+1)
  *
  * Work-order coupling (WAITING_APPROVAL lifecycle Q-06):
- *   - submit (revision SUBMITTED) va `submittedFor WO`: WO status -> WAITING_APPROVAL
+ *   - submit (revision SUBMITTED) và `submittedFor WO`: WO status -> WAITING_APPROVAL
  *   - approve / reject / cancel -> WO status -> IN_PROGRESS (rollback)
- *   - newRevision -> WO status WAITING_APPROVAL (gia tri moi dang xet)
+ *   - newRevision -> WO status WAITING_APPROVAL (giá trí mới đang xet)
  *
  * Optimistic lock row_version cho approvals (R-04).
  */
@@ -168,7 +217,7 @@ export class ApprovalService {
   // ===========================================================================
 
   async createDraft(actorId: string, dto: CreateApprovalDto) {
-    // 1) Verify WO ton tai + co quyen truy cap (permission check o controller)
+    // 1) Verify WO tồn tại + có quyền truy cấp (permission check o controller)
     const wo = await this.prisma.work_orders.findUnique({
       where: { id: dto.workOrderId },
       include: { approvals: { where: { status: { not: ApprovalStatus.CANCELLED } } } },
@@ -179,7 +228,7 @@ export class ApprovalService {
       });
     }
 
-    // 2) Moi WO chi co 1 approval active (khong CANCELLED)
+    // 2) Mới WO chỉ có 1 approval active (không CANCELLED)
     if (wo.approvals.length > 0) {
       throw AppError.conflict('Work Order da co approval dang mo', {
         workOrderId: dto.workOrderId,
@@ -195,39 +244,59 @@ export class ApprovalService {
       );
     }
 
-    // 3) Code generation
+    // 3) Code generation — dùng max(num) hiện tại + retry khi trùng
+    //    (count()+1 bị lệch khi có bản ghi bị xoá → sinh code trùng → P2002).
     const ymd = this.todayYmd();
-    const count = await this.prisma.approvals.count({
-      where: { code: { startsWith: `APR-${ymd}-` } },
-    });
-    const code = `APR-${ymd}-${String(count + 1).padStart(5, '0')}`;
 
     // 4) Create approval + revision 1 (DRAFT)
-    const result = await this.prisma.$transaction(async (tx) => {
-      const approval = await tx.approvals.create({
-        data: {
-          code,
-          work_order_id: dto.workOrderId,
-          proposer_id: actorId,
-          status: ApprovalStatus.DRAFT,
-          row_version: 1,
-        },
-      });
-      const revision = await tx.approval_revisions.create({
-        data: {
-          approval_id: approval.id,
-          revision_no: 1,
-          reason: dto.reason,
-          action_plan: dto.actionPlan,
-          other_estimated_cost: new Prisma.Decimal(dto.otherEstimatedCost ?? 0),
-          policy_snapshot: {} as Prisma.InputJsonValue,
-        },
-      });
-      // Q-06: luu ngan sach linh kien cho revision 1. Neu DTO khong gui `parts`,
-      // nap tu `work_order_parts` cua WO (so luong keo hoach).
-      await this.persistRevisionParts(tx, revision.id, dto.parts, dto.workOrderId);
-      return { approval, revision };
-    });
+    let result:
+      | {
+          approval: { id: string; code: string };
+          revision: { id: string };
+        }
+      | null = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = await nextDailyCode(this.prisma, 'approvals', 'APR', ymd);
+      try {
+        result = await this.prisma.$transaction(async (tx) => {
+          const approval = await tx.approvals.create({
+            data: {
+              code,
+              work_order_id: dto.workOrderId,
+              proposer_id: actorId,
+              status: ApprovalStatus.DRAFT,
+              row_version: 1,
+            },
+          });
+          const revision = await tx.approval_revisions.create({
+            data: {
+              approval_id: approval.id,
+              revision_no: 1,
+              reason: dto.reason,
+              action_plan: dto.actionPlan,
+              other_estimated_cost: new Prisma.Decimal(dto.otherEstimatedCost ?? 0),
+              policy_snapshot: {} as Prisma.InputJsonValue,
+            },
+          });
+          // Q-06: lưu ngăn sách lính kiện cho revision 1. Nếu DTO không gửi `parts`,
+          // nạp từ `work_order_parts` của WO (số lượng keo hoạch).
+          await this.persistRevisionParts(tx, revision.id, dto.parts, dto.workOrderId);
+          return { approval, revision };
+        });
+        break;
+      } catch (e) {
+        if (isUniqueCodeViolation(e)) {
+          this.logger.warn(
+            `approvals: code collision on ${code}, retrying (attempt ${attempt + 1})`,
+          );
+          continue;
+        }
+        throw e;
+      }
+    }
+    if (!result) {
+      throw AppError.conflict('Khong tao duoc phieu duyet do trung ma, vui long thu lai');
+    }
 
     await writeAudit({
       actorId,
@@ -236,7 +305,7 @@ export class ApprovalService {
       objectType: 'Approval',
       objectKey: result.approval.id,
       correlationKey: result.approval.id,
-      newValue: { code, workOrderId: dto.workOrderId },
+      newValue: { code: result.approval.code, workOrderId: dto.workOrderId },
     });
 
     return this.get(result.approval.id);
@@ -275,7 +344,7 @@ export class ApprovalService {
         other_estimated_cost: new Prisma.Decimal(dto.otherEstimatedCost ?? 0),
       },
     });
-    // Q-06: cap nhat ngan sach linh kien cua revision hien tai.
+    // Q-06: cấp nhất ngăn sách lính kiện của revision hiện tại.
     if (dto.parts !== undefined) {
       await this.persistRevisionParts(this.prisma, latest.id, dto.parts, a.work_order_id);
     }
@@ -335,7 +404,7 @@ export class ApprovalService {
     const target = resolveTargetState(current, this.toAction(dto.action));
     assertApprovalTransition(current, target);
 
-    // Self-approval guard (FR-APR-09) o layer service (DB trigger cung check)
+    // Self-approval guard (FR-APR-09) o layer service (DB trigger cũng check)
     if (target === ApprovalStatus.APPROVED && a.proposer_id === actorId) {
       throw AppError.unprocessable(
         'APR_SELF_APPROVAL_FORBIDDEN',
@@ -346,7 +415,7 @@ export class ApprovalService {
 
     // Permission logic:
     //   - proposer: submit, cancel, createNewRevision
-    //   - approver (khac proposer): approve, reject, request-info
+    //   - approver (khác proposer): approve, reject, request-info
     const isProposer = a.proposer_id === actorId;
     if (
       isProposer &&
@@ -357,12 +426,12 @@ export class ApprovalService {
       throw AppError.forbidden('Proposer khong the tu quyet dinh approval cua minh', { actorId });
     }
 
-    // Approval revoke (optional): chi admin moi REVOKED
+    // Approval revoke (optional): chỉ admin mới REVOKED
     if (dto.action === 'CANCELLED' && isProposer && current !== ApprovalStatus.SUBMITTED) {
-      // cho phep proposer cancel DRAFT/INFO_REQUESTED
+      // cho phép proposer cancel DRAFT/INFO_REQUESTED
     }
 
-    // Latest revision de gan SUBMITTED at
+    // Latest revision để gắn SUBMITTED at
     const revision = await this.getLatestRevision(id);
     if (!revision) {
       throw AppError.unprocessable('APR_NO_REVISION', 'Approval khong co revision', { id });
@@ -412,10 +481,10 @@ export class ApprovalService {
         target === ApprovalStatus.INFO_REQUESTED
       ) {
         // Khi SUBMITTED -> APPROVED/REJECTED/INFO_REQUESTED/CANCELLED:
-        // WO ve IN_PROGRESS (work tiep).
-        // INFO_REQUESTED: WO van cho (co the van paused, khong can thay doi WAITING_APPROVAL).
+        // WO về IN_PROGRESS (work tiếp).
+        // INFO_REQUESTED: WO vấn cho (có thể vấn paused, không cần thay đổi WAITING_APPROVAL).
         if (target === ApprovalStatus.INFO_REQUESTED) {
-          // WO giu WAITING_APPROVAL, ghi note
+          // WO giữ WAITING_APPROVAL, ghi note
           await tx.work_order_notes.create({
             data: {
               work_order_id: a.work_order_id,
@@ -447,7 +516,7 @@ export class ApprovalService {
   }
 
   /**
-   * Tao revision moi (proposer mo lai sau khi APPROVED/REJECTED/INFO_REQUESTED).
+   * Tạo revision mới (proposer mở lại sau khi APPROVED/REJECTED/INFO_REQUESTED).
    */
   async createNewRevision(actorId: string, id: string) {
     const a = await this.prisma.approvals.findUnique({ where: { id } });
@@ -497,10 +566,10 @@ export class ApprovalService {
           note: `Revision ${nextNo}`,
         },
       });
-      // WO tiep tuc WAITING_APPROVAL (cho revision moi)
+      // WO tiếp tuc WAITING_APPROVAL (cho revision mới)
       await this.enterWaitingApproval(actorId, tx, a.work_order_id);
-      // Q-06: carry ngan sach linh kien sang revision moi (tu revision truoc,
-      // fallback nap lai tu work_order_parts neu revision truoc chua co parts).
+      // Q-06: carry ngăn sách lính kiện sáng revision mới (từ revision trước,
+      // fallback nạp lại từ work_order_parts nếu revision trước chưa có parts).
       await this.copyRevisionParts(tx, newRev.id, latest?.id ?? null, a.work_order_id);
       return updated;
     });
@@ -530,16 +599,16 @@ export class ApprovalService {
   }
 
   /**
-   * Luu ngan sach linh kien cho 1 revision (Q-06).
+   * Lưu ngăn sách lính kiện cho 1 revision (Q-06).
    *
-   * Day la noi DUY Nhat de `approval_revision_parts` duoc ghi tu API — truoc do
-   * chi co the ghi truc tiep qua Prisma nen UI khong the mo duong xuat linh kien
-   * ma van cho phep `assertWithinIssuedBudget` kiem soat so luong xuat.
+   * Day là nói Duy nhất để `approval_revision_parts` được ghi từ API — trước do
+   * chỉ có thể ghi truc tiếp qua Prisma nên UI không thể mở đường xuất lính kiện
+   * ma vấn cho phép `assertWithinIssuedBudget` kiểm soat số lượng xuất.
    *
-   * - `parts` (tu DTO) uu tien; neu undefined/rong -> nap tu `work_order_parts`
-   *   cua WO (so luong keo hoach cua ky sua chua).
-   * - Snapshot `part_name_snapshot` + `requires_approval_snapshot` de audit trail
-   *   khong doi khi danh muc part bi sua doi sau do.
+   * - `parts` (từ DTO) uu tien; nếu undefined/rong -> nạp từ `work_order_parts`
+   *   của WO (số lượng keo hoạch của kỷ sửa chưa).
+   * - Snapshot `part_name_snapshot` + `requires_approval_snapshot` để audit trail
+   *   không đổi khi danh mục part bị sửa đổi sau do.
    */
   private async persistRevisionParts(
     tx: Prisma.TransactionClient | PrismaService,
@@ -569,7 +638,7 @@ export class ApprovalService {
 
     if (requested.length === 0) return;
 
-    // Resolve thong tin part (gia + ten + co can approval hay khong).
+    // Resolve thông tin part (giá + tên + có cần approval hay không).
     const partIds = [...new Set(requested.map((p) => p.partId))];
     const partRows = await tx.parts.findMany({
       where: { id: { in: partIds } },
@@ -599,7 +668,7 @@ export class ApprovalService {
       );
     }
 
-    // Ghi lai toan bo ngan sach revision (thay the ban cu).
+    // Ghi lại toàn bộ ngăn sách revision (thay the bản cu).
     await tx.approval_revision_parts.deleteMany({ where: { revision_id: revisionId } });
 
     const data = requested.map((p) => {
@@ -626,10 +695,10 @@ export class ApprovalService {
   }
 
   /**
-   * Copy ngan sach linh kien tu revision cu sang revision moi (REVISION_CREATED).
+   * Copy ngăn sách lính kiện từ revision cu sáng revision mới (REVISION_CREATED).
    *
-   * Revision moi ke thua so luong da duyet truoc do; proposer chinh sua them o
-   * `PATCH /approvals/:id/draft`. Neu revision cu chua co parts -> nap tu
+   * Revision mới kế thua số lượng da duyệt trước do; proposer chinh sửa thêm o
+   * `PATCH /approvals/:id/draft`. Nếu revision cu chưa có parts -> nạp từ
    * `work_order_parts` qua `persistRevisionParts`.
    */
   private async copyRevisionParts(
@@ -672,7 +741,7 @@ export class ApprovalService {
     tx: Prisma.TransactionClient,
     workOrderId: string,
   ): Promise<void> {
-    // Tim pause-approval interval dang mo (neu co) -> khong tao moi
+    // Tìm pause-approval interval đang mở (nếu có) -> không tạo mới
     const openInt = await tx.work_order_notes.findFirst({
       where: {
         work_order_id: workOrderId,
@@ -770,8 +839,8 @@ export class ApprovalService {
     return `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}${String(now.getUTCDate()).padStart(2, '0')}`;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private toListDto(a: any) {
+  /** Approval -> camelCase cho list view. */
+  private toListDto(a: ApprovalListRow) {
     const latest = a.revisions?.[0];
     const wo = a.work_order
       ? {
@@ -780,7 +849,6 @@ export class ApprovalService {
           description: a.work_order.description ?? null,
           status: a.work_order.status,
           priorityCode: a.work_order.priority_code ?? null,
-          priority_code: a.work_order.priority_code ?? null,
           asset: a.work_order.asset ?? null,
         }
       : null;
@@ -788,9 +856,9 @@ export class ApprovalService {
       id: a.id,
       code: a.code,
       status: a.status,
-      // Frontend doc `reason` (ly do cua revision moi nhat).
+      // Frontend đọc `reason` (ly do của revision mới nhất).
       reason: latest?.reason ?? '',
-      proposer: this.toUserBrief(a.proposer),
+      proposer: toUserBrief(a.proposer),
       workOrder: wo,
       currentRevision: latest
         ? {
@@ -812,11 +880,11 @@ export class ApprovalService {
     };
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private toDetailDto(a: any) {
+  /** Approval -> camelCase cho detail view (bảo gom revision + events). */
+  private toDetailDto(a: ApprovalDetailRow) {
     return {
       ...this.toListDto(a),
-      // Revision hien tai: lay `parts` da map de FE hien thi bang linh kien.
+      // Revision hiện tại: lấy `parts` da map để FE hiển thị bang lính kiện.
       currentRevision: this.toRevisionDto(a.revisions?.[0]),
       revisions: (a.revisions ?? []).map((r: ApprovalRevisionRow) => this.toRevisionDto(r)),
       events: (a.events ?? []).map((e: ApprovalEventRow) => ({
@@ -826,7 +894,6 @@ export class ApprovalService {
         actorName: e.actor?.full_name ?? 'Hệ thống',
         actorId: e.actor_id,
         createdAt: e.created_at instanceof Date ? e.created_at.toISOString() : e.created_at,
-        event_type: e.event_type,
       })),
     };
   }
@@ -860,19 +927,6 @@ export class ApprovalService {
         requiresApprovalSnapshot: p.requires_approval_snapshot,
         part: p.part ?? null,
       })),
-    };
-  }
-
-  /** User relation -> { id, loginName, fullName }. */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private toUserBrief(u: any) {
-    if (!u) return null;
-    return {
-      id: u.id,
-      loginName: u.login_name,
-      fullName: u.full_name,
-      login_name: u.login_name,
-      full_name: u.full_name,
     };
   }
 }

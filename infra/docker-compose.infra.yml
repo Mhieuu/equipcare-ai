@@ -2,7 +2,9 @@ name: equipcare-infra
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # pgvector/pgvector:pg16 — bản postgres:16 + extension pgvector.
+    # Cần cho RAG module (knowledge_chunks.embedding vector(768)).
+    image: pgvector/pgvector:pg16
     container_name: equipcare-postgres
     environment:
       POSTGRES_DB: ${DB_NAME:-equipcare}

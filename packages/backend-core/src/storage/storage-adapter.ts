@@ -114,7 +114,7 @@ export class LocalFsAdapter implements StorageAdapter {
   private fullPath(objectKey: string): string {
     assertSafeKey(objectKey);
     const full = join(this.rootDir, objectKey);
-    // Normalize cả root và full về dạng POSIX (chuyển '\\' → '/') trước khi so sánh.
+    // Normalize cả root và full về dạng POSIX (chuyển '\\' → '/') trước khi số sánh.
     // Lý do: trên Windows, `join('C:\\a', 'b/c')` cho 'C:\\a\\b\\c' (backslash),
     // trong khi objectKey là POSIX → string comparison sẽ sai.
     const normalize = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '');

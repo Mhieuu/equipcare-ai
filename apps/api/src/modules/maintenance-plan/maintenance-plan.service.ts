@@ -15,8 +15,8 @@ import type {
 } from './dto/maintenance-plan.dto';
 
 /**
- * Plan relations cho UI: FE hien thi `plan.asset.code - plan.asset.name`
- * (truoc day chi co `assetId` -> cot "Thiết bị" in "undefined").
+ * Plan relations cho UI: FE hiển thị `plan.asset.code - plan.asset.name`
+ * (trước day chỉ có `assetId` -> cot "Thiết bị" in "undefined").
  */
 const PLAN_RELATIONS = {
   asset: { select: { id: true, code: true, name: true } },
@@ -29,8 +29,8 @@ const PLAN_RELATIONS = {
  * pause/resume (set is_active=false/true),
  * list occurrences.
  *
- * Scheduler tick (runSchedulerTick) shared voi worker (qua backend-core).
- * Test endpoint `POST /maintenance-plans/tick` goi tick thu cong.
+ * Scheduler tick (runSchedulerTick) shared với worker (qua backend-core).
+ * Test endpoint `POST /maintenance-plans/tick` gọi tick thu công.
  */
 @Injectable()
 export class MaintenancePlanService {
@@ -195,7 +195,7 @@ export class MaintenancePlanService {
     return items.map((o) => this.occurrenceToDto(o));
   }
 
-  /** Wrapper goi backend-core runSchedulerTick (chia se voi worker). */
+  /** Wrapper gọi backend-core runSchedulerTick (chia sẽ với worker). */
   async runSchedulerTick(): Promise<SchedulerTickResult> {
     return runSchedulerTick(this.prisma as unknown as import('@prisma/client').PrismaClient);
   }
@@ -209,7 +209,7 @@ export class MaintenancePlanService {
     return {
       id: p.id,
       assetId: p.asset_id,
-      // Schema khong co cot `code` -> FE dung `asset.code` lam ma hien thi.
+      // Schema không có cot `code` -> FE dùng `asset.code` làm ma hiển thị.
       code: p.asset?.code ?? null,
       name: p.name,
       // Nested asset (FE: `plan.asset.code - plan.asset.name`).
@@ -235,7 +235,7 @@ export class MaintenancePlanService {
       dueOn: o.due_on instanceof Date ? toDateOnly(o.due_on) : o.due_on,
       status: o.status,
       skippedReason: o.skipped_reason ?? null,
-      // Schema: 1 occurrence co the sinh nhieu work_orders -> FE lay phieu dau tien.
+      // Schema: 1 occurrence có thể sinh nhiều work_orders -> FE lấy phiếu dau tien.
       workOrder: o.work_orders?.[0] ?? null,
       planVersion: o.plan_version,
       createdAt: o.created_at instanceof Date ? o.created_at.toISOString() : o.created_at,
@@ -243,5 +243,5 @@ export class MaintenancePlanService {
   }
 }
 
-// Re-export internal helper de worker su dung chung
+// Re-export internal helper để worker sự dùng chung
 export {};

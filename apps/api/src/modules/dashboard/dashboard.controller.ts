@@ -43,7 +43,7 @@ export class DashboardController {
   }
 
   /**
-   * Doc05 §8.4: Cost trend theo thang (12 thang gan nhat).
+   * Doc05 §8.4: Cost trend theo thang (12 thang gắn nhất).
    *   Response: { items: [{ month: 'YYYY-MM', partCost, laborCost, otherCost, totalCost }] }
    */
   @Get('cost-trend')
@@ -54,7 +54,7 @@ export class DashboardController {
 
   /**
    * Doc05 §8.4: Action items (todo widgets) cho dashboard manager.
-   *   Tap hop: WO qua han (>24h chua complete) + approvals pending > 24h + low-stock parts.
+   *   Tap hop: WO qua hạn (>24h chưa complete) + approvals pending > 24h + low-stock parts.
    */
   @Get('action-items')
   @Permissions(Permission.DASHBOARD_VIEW)

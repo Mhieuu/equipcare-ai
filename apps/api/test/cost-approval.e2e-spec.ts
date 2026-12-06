@@ -6,7 +6,9 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { disconnectPrisma } from '@equipcare/backend-core';
 import { ApprovalStatus, ApprovalEventType, WorkOrderStatus } from '@equipcare/shared';
+import { cleanupTestData } from './test-cleanup';
 
 async function loginAdmin(app: INestApplication) {
   const res = await request(app.getHttpServer())
@@ -86,9 +88,14 @@ describe('Cost + Approval E2E (M6 - TC-COST-01..03 + TC-APR-01..07)', () => {
   });
 
   afterAll(async () => {
+    // Dọn dữ liệu test (asset, approval, cost_entry…) để DB không bị nhiễu.
+    if (prisma) await cleanupTestData(prisma);
     if (app) await app.close();
     if (moduleRef) await moduleRef.close();
-  });
+      // Đóng connection pool Prisma — nếu không, event loop còn handle mở và
+    // Jest kết thúc với exit code 1 dù toàn bộ test đều pass.
+    await disconnectPrisma();
+});
 
   function bearer() {
     return { Authorization: `Bearer ${token}` };

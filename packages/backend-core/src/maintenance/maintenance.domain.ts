@@ -11,27 +11,27 @@ import {
 /**
  * Maintenance recurrence (Doc04 section 5.10 + plan M8).
  *
- * Hien tai P1 (M8) chi dung FIXED schedule basis:
+ * Hiện tại P1 (M8) chỉ dùng FIXED schedule basis:
  *   next_due_on(n+1) = next_due_on(n) + interval_value * interval_unit
  *
- * Neu plan is_active=false → scheduler sinh SKIPPED occurrence cho due_on da qua
- * (Plan paused), KHONG sinh WO.
+ * Nếu plan is_active=false → scheduler sinh SKIPPED occurrence cho due_on da qua
+ * (Plan paused), Không sinh WO.
  *
- * Q-02 (Doc04): OVERDUE occurrence van phai co 1 WO mo hoac WO thay the hop le.
+ * Q-02 (Doc04): OVERDUE occurrence vấn phải có 1 WO mở hoặc WO thay the hop le.
  * Logic:
- *   - Moi occurrence (plan_id, due_on) UNIQUE.
+ *   - Mới occurrence (plan_id, due_on) UNIQUE.
  *   - Tick scheduler:
- *       1) voi moi plan active voi schedule_basis='FIXED':
- *           - next_due_on <= today(): chua co occurrence? -> tao PENDING
- *             (scheduler se cap nhat thanh OVERDUE neu qua ngay).
- *             is_active=false -> tao SKIPPED (PAUSED).
+ *       1) với mới plan active với schedule_basis='FIXED':
+ *           - next_due_on <= today(): chưa có occurrence? -> tạo PENDING
+ *             (scheduler sẽ cấp nhất thanh OVERDUE nếu qua ngày).
+ *             is_active=false -> tạo SKIPPED (PAUSED).
  *           - advance next_due_on theo interval.
- *       2) voi moi occurrence OVERDUE/PLANNED khong co WO open:
- *           - tao WO moi (kind='MAINTENANCE', priority='MEDIUM', creation_mode='FROM_MAINTENANCE').
- *           - cap nhat occurrence.status = 'IN_PROGRESS'.
- *       3) voi occurrence co WO COMPLETED:
- *           - cap nhat status='COMPLETED', advance next_due_on neu can.
- *   - Resume plan (is_active true -> true): KHONG sinh bu SKIPPED (plan M8: "Resume khong sinh bu occurrence SKIPPED").
+ *       2) với mới occurrence OVERDUE/PLANNED không có WO open:
+ *           - tạo WO mới (kind='MAINTENANCE', priority='MEDIUM', creation_mode='FROM_MAINTENANCE').
+ *           - cấp nhất occurrence.status = 'IN_PROGRESS'.
+ *       3) với occurrence có WO COMPLETED:
+ *           - cấp nhất status='COMPLETED', advance next_due_on nếu cần.
+ *   - Resume plan (is_active true -> true): Không sinh bu SKIPPED (plan M8: "Resume không sinh bu occurrence SKIPPED").
  */
 
 export type MaintenanceIntervalUnit = 'DAY' | 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
@@ -64,7 +64,7 @@ export const MaintenanceOccurrenceStatus: Record<
   COMPLETED: 'COMPLETED',
 };
 
-/** Tinh next due_on tu current + interval. Tra ve Date (00:00 UTC). */
+/** Tính next due_on từ current + interval. Trả về Date (00:00 UTC). */
 export function advanceDueOn(
   current: Date,
   intervalUnit: MaintenanceIntervalUnit,
@@ -101,7 +101,7 @@ export function toDateOnly(d: Date): string {
   return formatISO(new Date(startOfDay(d)), { representation: 'date' });
 }
 
-/** Kiem tra due_on co qua ngay hom nay (UTC date). */
+/** kiểm tra due_on có qua ngày hom này (UTC date). */
 export function isDueOverdue(dueOn: Date, today: Date): boolean {
   const due = startOfDay(dueOn);
   const t = startOfDay(today);

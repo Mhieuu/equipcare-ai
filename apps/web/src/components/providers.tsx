@@ -26,9 +26,9 @@ async function fetchMe() {
   }
 }
 
-// Routes the user is most likely to visit first. Pinging them as soon as the
-// access token is known lets Next.js dev server compile them in the background
-// so navigation doesn't have to wait for the first compile (can be 1-8s).
+// Routes the user is most likely to visit first. Pinging thêm as soon as the
+// access token is known lets Next.js dev server compile thêm in the background
+// số navigation doesn't have to wait for the first compile (cần be 1-8s).
 const WARMUP_ROUTES = [
   '/dashboard',
   '/incidents',
@@ -65,7 +65,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       if (u) setUser(u);
     });
     // Warm up server-side compilation for common routes. Done as fire-and-forget
-    // GETs so the dev server pre-compiles them in the background while the user
+    // GETs so the dev server pre-compiles thêm in the background while the user
     // is still on the current page.
     if (typeof window !== 'undefined') {
       const base = window.location.origin;

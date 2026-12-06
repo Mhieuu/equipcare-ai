@@ -58,7 +58,7 @@ export type AiRequestStatus = (typeof AiRequestStatus)[keyof typeof AiRequestSta
  *
  * INCIDENT_TRIAGE — phân loại / gợi ý cho incident (FR-AI-01).
  * ASSET_SUMMARY  — tóm tắt asset (FR-AI-02; chưa dùng ở M4).
- * OTHER          — mở rộng cho tương lai.
+ * OTHER          — mở rộng cho tương lại.
  */
 export const AiTaskType = {
   INCIDENT_TRIAGE: 'INCIDENT_TRIAGE',

@@ -1,12 +1,12 @@
 /**
- * Loai giao dich kho (Doc04 section 5.6 + 0007_inventory CHECK).
+ * Loại giao dich kho (Doc04 section 5.6 + 0007_inventory CHECK).
  *
- * ISSUE         - linh kien xuat kho cho WO (giam on_hand).
- * RETURN        - linh kien tra lai kho tu WO (tang on_hand). Phai gan original_stock_tx_id.
- * RECEIPT       - nhap kho (tang on_hand).
- * ADJUSTMENT    - dieu chinh thu cong (tang/giam on_hand, can reason).
- * TRANSFER_IN   - nhan chuyen kho noi bo (tang on_hand).
- * TRANSFER_OUT  - xuat chuyen kho noi bo (giam on_hand).
+ * ISSUE         - lính kiện xuất kho cho WO (giảm on_hand).
+ * RETURN        - lính kiện trả lại kho từ WO (tăng on_hand). Phải gắn original_stock_tx_id.
+ * RECEIPT       - nhap kho (tăng on_hand).
+ * ADJUSTMENT    - dieu chinh thu công (tăng/giảm on_hand, cần reason).
+ * TRANSFER_IN   - nhận chuyển kho nói bỏ (tăng on_hand).
+ * TRANSFER_OUT  - xuất chuyển kho nói bỏ (giảm on_hand).
  */
 export const StockTransactionType = {
   RECEIPT: 'RECEIPT',
@@ -19,7 +19,7 @@ export const StockTransactionType = {
 export type StockTransactionType = (typeof StockTransactionType)[keyof typeof StockTransactionType];
 
 /**
- * Movement type co anh huong tang on_hand (cho aggregation).
+ * Movement type có anh huong tăng on_hand (cho aggregation).
  */
 export const STOCK_INBOUND: StockTransactionType[] = [
   StockTransactionType.RECEIPT,

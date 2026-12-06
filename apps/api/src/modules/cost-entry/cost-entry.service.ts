@@ -14,9 +14,9 @@ import type { CreateCostEntryDto } from './dto/cost-entry.dto';
 /**
  * CostEntryService - M6 (Doc04 section 5.6).
  *
- * - Tao cost_entries (PART/LABOR/OTHER, DEBIT/CREDIT).
- * - Q-06 (M6 partial): check net_cost <= approved budget neu approval_revision_id
- *   thuoc revision APPROVED.
+ * - Tạo cost_entries (PART/LABOR/OTHER, DEBIT/CREDIT).
+ * - Q-06 (M6 partial): check net_cost <= approved budget nếu approval_revision_id
+ *   thuộc revision APPROVED.
  * - Permission: do controller ap @Permissions(COST_CREATE).
  */
 @Injectable()
@@ -27,8 +27,8 @@ export class CostEntryService {
 
   /**
    * POST /work-orders/:id/cost-entries
-   * - category PART: yeu cau approval_revision_id neu WO dang o WAITING_APPROVAL.
-   * - net_cost check neu APPROVED revision.
+   * - category PART: yeu cau approval_revision_id nếu WO đang o WAITING_APPROVAL.
+   * - net_cost check nếu APPROVED revision.
    */
   async create(
     actorId: string,
@@ -48,7 +48,7 @@ export class CostEntryService {
       throw AppError.notFound('Khong tim thay Work Order', { workOrderId });
     }
 
-    // Q-06 net_cost check neu co approval_revision_id thuoc revision APPROVED.
+    // Q-06 net_cost check nếu có approval_revision_id thuộc revision APPROVED.
     let revisionBudget: Prisma.Decimal | null = null;
     if (dto.approvalRevisionId) {
       const revision = await this.prisma.approval_revisions.findUnique({
@@ -70,7 +70,7 @@ export class CostEntryService {
       revisionBudget = revision.other_estimated_cost;
     }
 
-    // Tinh net_cost hien tai + entry moi.
+    // Tính net_cost hiện tại + entry mới.
     const existingSummary = summarizeNetCost(
       wo.cost_entries.map((e) => ({
         category: e.category,
@@ -86,7 +86,7 @@ export class CostEntryService {
 
     let nextTotal: Prisma.Decimal;
     if (direction === CostDirection.CREDIT) {
-      // credit giam total
+      // credit giảm total
       nextTotal = existingSummary.total.minus(newAmount);
     } else {
       nextTotal = existingSummary.total.plus(newAmount);

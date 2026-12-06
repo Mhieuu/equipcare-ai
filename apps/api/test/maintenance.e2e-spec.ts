@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { disconnectPrisma } from '@equipcare/backend-core';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
@@ -6,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { cleanupTestData } from './test-cleanup';
 
 async function loginAdmin(app: INestApplication) {
   const res = await request(app.getHttpServer())
@@ -78,8 +80,14 @@ describe('Maintenance Plans + Scheduler E2E (M8 - TC-MNT-01..05)', () => {
   });
 
   afterAll(async () => {
+    // Dọn dữ liệu test (asset, maintenance_plan, work_order…) để DB không bị
+    // nhiễu mỗi lần chạy test.
+    if (prisma) await cleanupTestData(prisma);
     if (moduleRef) await moduleRef.close();
-  });
+      // Đóng connection pool Prisma — nếu không, event loop còn handle mở và
+    // Jest kết thúc với exit code 1 dù toàn bộ test đều pass.
+    await disconnectPrisma();
+});
 
   // TC-MNT-01: CRUD plan
   it('TC-MNT-01: CRUD plan (create, get, list, update)', async () => {

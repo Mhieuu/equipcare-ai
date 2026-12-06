@@ -6,7 +6,9 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { disconnectPrisma } from '@equipcare/backend-core';
 import { WorkOrderNoteType, WorkOrderStatus } from '@equipcare/shared';
+import { cleanupTestData } from './test-cleanup';
 
 async function loginAdmin(app: INestApplication) {
   const res = await request(app.getHttpServer())
@@ -87,9 +89,14 @@ describe('Work Order E2E (M5 - TC-WO-01..04 + concurrency + auto-resolve)', () =
   });
 
   afterAll(async () => {
+    // Dọn dữ liệu test (asset, work_order, cost_entry…) để DB không bị nhiễu.
+    if (prisma) await cleanupTestData(prisma);
     if (app) await app.close();
     if (moduleRef) await moduleRef.close();
-  });
+      // Đóng connection pool Prisma — nếu không, event loop còn handle mở và
+    // Jest kết thúc với exit code 1 dù toàn bộ test đều pass.
+    await disconnectPrisma();
+});
 
   function bearer() {
     return { Authorization: `Bearer ${token}` };

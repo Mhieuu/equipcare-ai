@@ -66,7 +66,8 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16-alpine
+        # pgvector/pgvector:pg16 — can extension `vector` cho module RAG
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: equipcare
           POSTGRES_PASSWORD: equipcare_pwd
@@ -87,6 +88,8 @@ jobs:
       NODE_ENV: test
       # Test AI chay voi mock provider de CI khong phu thuoc Gemini API key.
       AI_PROVIDER: mock
+      # RAG test cung dung mock embedding de CI khong can Gemini API key.
+      EMBEDDING_PROVIDER: mock
 
     steps:
       - uses: actions/checkout@v4

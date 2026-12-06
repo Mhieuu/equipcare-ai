@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { disconnectPrisma } from '@equipcare/backend-core';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import cookieParser from 'cookie-parser';
@@ -56,7 +57,10 @@ describe('Dashboard + Reports E2E', () => {
 
   afterAll(async () => {
     if (moduleRef) await moduleRef.close();
-  });
+      // Đóng connection pool Prisma — nếu không, event loop còn handle mở và
+    // Jest kết thúc với exit code 1 dù toàn bộ test đều pass.
+    await disconnectPrisma();
+});
 
   // DASHBOARD - smoke
   it('TC-DASH-01: dashboard KPIs', async () => {

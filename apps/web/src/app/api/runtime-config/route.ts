@@ -31,7 +31,7 @@ export async function GET() {
     { apiUrl },
     {
       headers: {
-        // Không cache để đổi env có hiệu lực ngay sau restart.
+        // Không cache để đổi env có hiệu lực ngày sau restart.
         'Cache-Control': 'no-store, max-age=0',
       },
     },

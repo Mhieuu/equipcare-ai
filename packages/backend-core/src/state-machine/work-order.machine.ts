@@ -2,7 +2,7 @@ import { WorkOrderStatus, type WorkOrderStatus as WOStatus } from '@equipcare/sh
 import { AppError } from '../errors/app-error.js';
 
 /**
- * Work Order state machine (Doc04 section 3.2 + M6 bo sung WAITING_APPROVAL).
+ * Work Order state machine (Doc04 section 3.2 + M6 bỏ sung WAITING_APPROVAL).
  *
  * Status enum:
  *   NEW | ASSIGNED | IN_PROGRESS | WAITING_APPROVAL | COMPLETED | CANCELLED.
@@ -14,10 +14,10 @@ import { AppError } from '../errors/app-error.js';
  *   WAITING_APPROVAL  -> IN_PROGRESS | COMPLETED | CANCELLED
  *   COMPLETED, CANCELLED -> terminal
  *
- * PAUSED khong co trong enum (Doc04 Q-04) - pause/resume chi la note event.
- * WAITING_APPROVAL: vao qua approval.submit (M6) - service layer approval.service tu dong
- * set WAITING_APPROVAL_START note + doi WO.status. User PATCH /transition cung co the
- * set IN_PROGRESS -> WAITING_APPROVAL neu muon; nhung service khuyen khich dung submit.
+ * PAUSED không có trong enum (Doc04 Q-04) - pause/resume chỉ là note event.
+ * WAITING_APPROVAL: vào qua approval.submit (M6) - service layer approval.service tự động
+ * set WAITING_APPROVAL_START note + đổi WO.status. User PATCH /transition cũng có thể
+ * set IN_PROGRESS -> WAITING_APPROVAL nếu muon; nhưng service khuyen khich dùng submit.
  */
 const TRANSITIONS: Record<WOStatus, WOStatus[]> = {
   [WorkOrderStatus.NEW]: [WorkOrderStatus.ASSIGNED, WorkOrderStatus.CANCELLED],
@@ -50,7 +50,7 @@ export function assertWorkOrderTransition(from: WOStatus, to: WOStatus): void {
   }
 }
 
-/** Ly do cancel Work Order (Doc02 section FR-WO-09) - bat buoc. */
+/** Ly do cancel Work Order (Doc02 section FR-WO-09) - bật buoc. */
 export function assertWorkOrderCancelReason(reason: string | undefined): string {
   if (!reason || reason.trim().length === 0) {
     throw AppError.unprocessable('WO_CANCEL_REQUIRES_REASON', 'Can nhap ly do khi huy Work Order', {
@@ -60,17 +60,17 @@ export function assertWorkOrderCancelReason(reason: string | undefined): string 
   return reason.trim();
 }
 
-/** Side-effect: set timestamps khi vao IN_PROGRESS. */
+/** Side-effect: set timestamps khi vào IN_PROGRESS. */
 export function markStarted(): { started_at: Date } {
   return { started_at: new Date() };
 }
 
-/** Side-effect: set timestamps khi vao COMPLETED. */
+/** Side-effect: set timestamps khi vào COMPLETED. */
 export function markCompleted(): { completed_at: Date } {
   return { completed_at: new Date() };
 }
 
-/** Side-effect: set timestamps khi vao CANCELLED. */
+/** Side-effect: set timestamps khi vào CANCELLED. */
 export function markCancelled(actorId: string, reason: string) {
   return {
     cancelled_at: new Date(),

@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AppError,
@@ -7,9 +7,13 @@ import {
   AbortError,
   AiProviderError,
   writeAudit,
+  type RagRetriever,
 } from '@equipcare/backend-core';
 import { AiRequestStatus, AiTaskType } from '@equipcare/shared';
 import type { Prisma } from '@prisma/client';
+
+/** Token DI cho RagRetriever (xem ai.module.ts). */
+export const RAG_RETRIEVER = 'RAG_RETRIEVER';
 
 /**
  * AI Service (Doc02 §FR-AI-01..06 + Doc05 §10.1, plan §12.2 M4).
@@ -20,14 +24,20 @@ import type { Prisma } from '@prisma/client';
  *
  * Async contract (Doc05 §10.1):
  *   - POST analyze() → insert ai_requests (status=QUEUED) → start in-process
- *     worker ngay → return { requestId } với HTTP 202.
+ *     worker ngày → return { requestId } với HTTP 202.
  *   - FE poll GET /ai/requests/:id để biết status + output.
  *   - Mock provider bật theo env AI_PROVIDER=mock (default).
  *
  * Resilience (Doc02 §FR-AI-04/05 + Doc05 §10.1):
  *   - Timeout (default 45s) → TIMED_OUT, retryable backoff (default 2 retries).
- *   - Provider lỗi non-retryable → FAILED ngay.
+ *   - Provider lỗi non-retryable → FAILED ngày.
  *   - Mọi lỗi KHÔNG throw lên caller (đã trả 202, request nằm DB).
+ *
+ * RAG (mở rộng):
+ *   - Khi `AI_PROVIDER` là `gemini-rag` / `mock-rag`, provider được bọc bởi
+ *     RagAiProvider → tự truy vấn kho trí thức trước khi gọi LLM.
+ *   - Retriever được inject tùy chọn (KnowledgeService). Nếu không có retriever
+ *     mà provider lại yêu cầu RAG → factory throw rõ ràng khi boot.
  */
 @Injectable()
 export class AiService implements OnModuleInit {
@@ -38,8 +48,13 @@ export class AiService implements OnModuleInit {
   private timeoutMs = 45_000;
   private maxRetries = 2;
 
-  constructor(private readonly prisma: PrismaService) {
-    this.provider = createAiProvider();
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(RAG_RETRIEVER)
+    retriever?: RagRetriever,
+  ) {
+    this.provider = createAiProvider(retriever);
     this.logger.log(
       `AI provider initialized: ${this.provider.name}@${this.provider.promptVersion}`,
     );
@@ -72,7 +87,7 @@ export class AiService implements OnModuleInit {
 
   /**
    * Submit AI request. Trả về requestId (FE poll).
-   * IMPORTANT: phương thức này KHÔNG await worker → caller nhận 202 ngay.
+   * IMPORTANT: phương thức này KHÔNG await worker → caller nhận 202 ngày.
    */
   async submitIncidentTriage(actorId: string, incidentId: string) {
     const incident = await this.prisma.incidents.findUnique({
@@ -234,7 +249,7 @@ export class AiService implements OnModuleInit {
       throw AppError.notFound('Không tìm thấy yêu cầu AI', { id });
     }
     // Owner check: chỉ người yêu cầu (hoặc admin) mới poll được.
-    // (M5+ thêm ADMIN bypass; giờ đơn giản so req.requested_by === actor.)
+    // (M5+ thêm ADMIN bypass; giờ đơn giản số req.requested_by === actor.)
     if (req.requested_by !== actorId) {
       throw AppError.forbidden('Bạn không có quyền xem yêu cầu này', { id });
     }
@@ -261,11 +276,17 @@ export class AiService implements OnModuleInit {
    * Retry: tối đa maxRetries lần với exponential backoff (1s, 2s, 4s...).
    */
   private async processInBackground(requestId: string): Promise<void> {
-    // Update → RUNNING
-    await this.prisma.ai_requests.update({
+    // Update → RUNNING. Dùng `updateMany` để không ném lỗi P2025 (và không
+    // kích hoạt log `prisma:error`) khi request đã bị xoá trước khi job chạy.
+    const { count: started } = await this.prisma.ai_requests.updateMany({
       where: { id: requestId },
       data: { status: AiRequestStatus.RUNNING, model_name: this.provider.name },
     });
+
+    if (started === 0) {
+      this.logger.log(`ai_requests ${requestId} đã bị xoá — huỷ job`);
+      return;
+    }
 
     let attempt = 0;
     let lastError: AiProviderError | null = null;
@@ -287,7 +308,11 @@ export class AiService implements OnModuleInit {
 
         clearTimeout(timer);
 
-        await this.prisma.ai_requests.update({
+        // Request có thể đã bị xoá trong lúc job đang chạy (vd: cleanup test,
+        // hoặc admin xoá nhóm request). Dùng `updateMany` thay vì `update`:
+        // `update` ném lỗi P2025 và Prisma tự log `prisma:error` — gây nhiễu log
+        // và làm Jest fail (exit code 1) dù toàn bộ test đều pass.
+        const { count } = await this.prisma.ai_requests.updateMany({
           where: { id: requestId },
           data: {
             status: AiRequestStatus.SUCCEEDED,
@@ -297,6 +322,11 @@ export class AiService implements OnModuleInit {
             row_version: { increment: 1 },
           },
         });
+
+        if (count === 0) {
+          this.logger.log(`ai_requests ${requestId} đã bị xoá — bỏ qua cập nhật`);
+          return;
+        }
 
         this.logger.log(`ai_requests ${requestId} SUCCEEDED (attempts=${attempt})`);
         return;
@@ -322,7 +352,7 @@ export class AiService implements OnModuleInit {
 
         if (!lastError.retryable || attempt === this.maxRetries) break;
         attempt += 1;
-        // Backoff exponential: 1s, 2s, 4s (cap 8s).
+        // Backoff exponential: 1s, 2s, 4s (cấp 8s).
         const delay = Math.min(1000 * 2 ** (attempt - 1), 8000);
         await new Promise<void>((resolve) => setTimeout(resolve, delay));
       }
@@ -332,7 +362,9 @@ export class AiService implements OnModuleInit {
     const finalStatus =
       lastError?.code === 'AI_TIMEOUT' ? AiRequestStatus.TIMED_OUT : AiRequestStatus.FAILED;
 
-    await this.prisma.ai_requests.update({
+    // Tương tự nhánh thành công: dùng `updateMany` để không ném P2025 khi
+    // request đã bị xoá trong lúc retry.
+    const { count: failed } = await this.prisma.ai_requests.updateMany({
       where: { id: requestId },
       data: {
         status: finalStatus,
@@ -341,6 +373,12 @@ export class AiService implements OnModuleInit {
         row_version: { increment: 1 },
       },
     });
+
+    if (failed === 0) {
+      this.logger.log(`ai_requests ${requestId} đã bị xoá — bỏ qua cập nhật lỗi`);
+      return;
+    }
+
     this.logger.warn(`ai_requests ${requestId} final=${finalStatus} code=${lastError?.code}`);
   }
 }

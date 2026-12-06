@@ -6,6 +6,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { disconnectPrisma } from '@equipcare/backend-core';
+import { cleanupTestData } from './test-cleanup';
 
 /**
  * E2E test cho Asset module — Doc07 TC-ASSET-01..05.
@@ -67,6 +68,17 @@ describe('Asset E2E (TC-ASSET-01..05)', () => {
   });
 
   afterAll(async () => {
+    // Dọn asset test (code có tiền tố "PUMP." + timestamp) và mọi bản ghi test
+    // khác (part, incident, work_order…) để không để lại rác trong danh mục —
+    // nếu không, mỗi lần chạy test sẽ cộng thêm bản ghi vào DB và gây
+    // nhiễu khi demo.
+    if (prisma) {
+      try {
+        await cleanupTestData(prisma);
+      } catch (err) {
+        console.warn('[asset.e2e] cleanup failed:', (err as Error).message);
+      }
+    }
     if (app) {
       await app.close();
       await disconnectPrisma();

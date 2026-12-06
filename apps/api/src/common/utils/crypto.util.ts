@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
  * Crypto helpers dùng trong auth module.
  *
  * - generateRefreshToken: tạo random opaque token (base64url), KHÔNG phải JWT.
- *   Lưu vào DB chỉ SHA-256 hash → server không bao giờ giữ plaintext.
+ *   Lưu vào DB chỉ SHA-256 hash → server không bảo giờ giữ plaintext.
  * - hashRefreshToken: hash token plaintext (hex string) → SHA-256 (hex).
  *
  * Lý do dùng SHA-256 (không bcrypt) cho refresh: refresh token là ngẫu nhiên

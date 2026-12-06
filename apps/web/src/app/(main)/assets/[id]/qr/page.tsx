@@ -6,7 +6,7 @@ import { ArrowLeft, Printer } from 'lucide-react';
 import { apiGet } from '@/lib/api';
 
 interface QrData {
-  /** API tra ve `{ qrKey, dataUrl }` — dataUrl la PNG data URL san dung cho <img src>. */
+  /** API trả về `{ qrKey, dataUrl }` — dataUrl là PNG data URL san dùng cho <img src>. */
   qrKey: string;
   dataUrl: string;
 }

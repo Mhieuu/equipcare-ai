@@ -46,13 +46,13 @@ export default function LoginPage() {
   const { setTokens, setUser } = useAuth();
   const toast = useToast();
   const [loading, setLoading] = useState(false);
-  // Chi hien tai khoan demo o moi truong dev - khong lo tai khoan cong khai
+  // Chỉ hiện tại khoản demo o mới trường dev - không lo tại khoản công khai
   // o production (biet mat khau).
   const showDemoAccounts = process.env.NODE_ENV !== 'production';
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<LoginForm>({
     defaultValues: { loginName: '', password: '' },
   });
@@ -69,10 +69,10 @@ export default function LoginPage() {
       });
       setTokens(res.accessToken, '');
       // Warm up the /dashboard route in parallel with fetching the user profile,
-      // so navigation doesn't have to wait for the first compile.
+      // số navigation doesn't have to wait for the first compile.
       void router.prefetch('/dashboard');
       // Wait briefly for /iam/me/permissions so AppShell has `user` immediately
-      // on arrival (4s hard cap so we never get stuck on the spinner).
+      // on arrival (4s hard cấp số we never get stuck on the spinner).
       await fetchMeAndCache(res.accessToken, setUser as (u: unknown) => void);
       if (res.mustChangePassword) {
         toast.info(
@@ -129,7 +129,11 @@ export default function LoginPage() {
                 <p className="text-xs text-rose-600 mt-1">{errors.password.message}</p>
               )}
             </div>
-            <button type="submit" className="btn-primary w-full justify-center" disabled={loading}>
+            <button
+              type="submit"
+              className="btn-primary w-full justify-center"
+              disabled={loading || isSubmitting}
+            >
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}
               {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
             </button>

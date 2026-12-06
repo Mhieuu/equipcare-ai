@@ -1,8 +1,8 @@
 /**
- * Trạng thái Work Order (Doc04 enum - khong co PAUSED/RESUMED; do la event SLA).
+ * Trạng thái Work Order (Doc04 enum - không có PAUSED/RESUMED; do là event SLA).
  *
- * Luu y: WAITING_APPROVAL khong nam trong enum status (M6 se mo rong rieng).
- * Pause/Resume la note event trong work_order_notes.
+ * Lưu y: WAITING_APPROVAL không nam trong enum status (M6 sẽ mở rong riêng).
+ * Pause/Resume là note event trong work_order_notes.
  */
 export const WorkOrderStatus = {
   NEW: 'NEW',
@@ -52,7 +52,7 @@ export const PauseReason = {
 export type PauseReason = (typeof PauseReason)[keyof typeof PauseReason];
 
 /**
- * Che do tao Work Order (Doc04 section 5.4).
+ * Che do tạo Work Order (Doc04 section 5.4).
  */
 export const WorkOrderCreationMode = {
   MANUAL: 'MANUAL',
@@ -63,10 +63,10 @@ export type WorkOrderCreationMode =
   (typeof WorkOrderCreationMode)[keyof typeof WorkOrderCreationMode];
 
 /**
- * Loai note trong work_order_notes (Doc04 section 5.6 + Q-04).
+ * Loại note trong work_order_notes (Doc04 section 5.6 + Q-04).
  *
- * PROGRESS                - ghi chu tien do thuong.
- * PAUSE_START             - WO tam dung (note.pause_reason bat buoc).
+ * PROGRESS                - ghi chú tien do thuong.
+ * PAUSE_START             - WO tạm dùng (note.pause_reason bật buoc).
  * PAUSE_END               - WO tiep tuc.
  * WAITING_APPROVAL_START  - M6: WAITING_APPROVAL enter.
  * WAITING_APPROVAL_END    - M6: WAITING_APPROVAL exit.

@@ -16,6 +16,7 @@
 | E2E | End-to-End - Kiem thu toan quy trinh |
 | ERD | Entity Relationship Diagram - So do quan he thuc the |
 | FR | Functional Requirement - Yeu cau chuc nang |
+| HNSW | Hierarchical Navigable Small World - Cau truc chi muc vector tan manh |
 | HSTS | HTTP Strict Transport Security - Bao mat HTTPS |
 | IAM | Identity and Access Management - Quan tri danh tinh va truy cap |
 | JIT | Just-In-Time - Sinh theo yeu cau |
@@ -26,6 +27,8 @@
 | NFR | Non-Functional Requirement - Yeu cau phi chuc nang |
 | ORM | Object-Relational Mapping - Anh xa doi tuong voi bang |
 | P1 / P2 / P3 | Muc uu tien: bat buoc / nen co / mo rong |
+| pgvector | Extension PostgreSQL luu vector va truy van theo khoang cach vector |
+| RAG | Retrieval-Augmented Generation - Sinh phong trong co tri thuc tra cuu |
 | RBAC | Role-Based Access Control - Phan quyen theo vai tro |
 | REST | Representational State Transfer - Kien truc dich vu web |
 | SLA | Service Level Agreement - Thoa thuan muc dich vu |
@@ -47,6 +50,7 @@
 | NestJS | 10.4.4 |
 | Prisma | 5.20.0 |
 | PostgreSQL | 16 |
+    50|| PostgreSQL + pgvector | pgvector/pgvector:pg16 |
 | Next.js | 14 |
 | React | 18.3 |
 | Tailwind CSS | 3 |
@@ -57,8 +61,9 @@
 | Puppeteer | 23 |
 | Docker Compose | v2 |
 | Gemini | gemini-3.5-flash-lite |
+| Gemini Embedding | text-embedding-004 (768 chieu) |
 
-## Phu luc C. Danh muc 16 bo kiem thu E2E
+## Phu luc C. Danh muc 18 bo kiem thu E2E
 
 | Suite | So test | Noi dung kiem thu |
 |---|---|---|
@@ -78,9 +83,11 @@
 | q06-budget | 4 | Ngan sach va ghi de chi phi |
 | config | 4 | Cau hinh he thong |
 | rate-limit | 7 | Gioi han tan cong - ma loi 429 |
-| Tong | 109 | 109 dat - 0 that bai |
+| knowledge | 9 | Kho tri thuc: tach doan, nap tai lieu, tra cuu vector, xoa lan, phan quyen |
+| ai-rag | 6 | Tich hop AI va RAG: lam giau tri thuc, trich danh nguon, duong lui |
+| Tong | 124 | 124 dat - 0 that bai |
 
-## Phu luc D. Danh muc 87 endpoint REST
+## Phu luc D. Danh muc 93 endpoint REST
 
 | Nhom | Endpoint |
 |---|---|
@@ -95,6 +102,7 @@
 | Dashboard | GET /dashboard/kpis, GET /dashboard/overdue, GET /dashboard/technician-load, GET /dashboard/action-items |
 | Report | GET /reports/work-orders.csv, GET /reports/cost-summary.csv, GET /reports/asset-criticality.csv |
 | AI | POST /ai/triage, GET /ai/requests/:id, POST /ai/assets/:id/summary |
+| Knowledge (RAG) | POST /knowledge/documents, GET /knowledge/documents, GET /knowledge/documents/:id, DELETE /knowledge/documents/:id, POST /knowledge/search, GET /knowledge/stats |
 
 ## Phu luc E. Cac quy tac trang thai va rang buoc toan ven
 
@@ -147,6 +155,9 @@
 | Moi thoi gian luu theo chuan UTC | Mac dinh tai cap co so du lieu va kiem tra trong code |
 | Doi mat khau vo hieu hoa toan bo phien dang nhap | Tang auth_version |
 | Khoa toi uu tren lenh cong viec, de xuat, ke hoach | row_version kem dieu kien trong cau lenh cap nhat |
+| Mot tai lieu nguon khong bi nap trung | UNIQUE tren source_name cua knowledge_documents |
+| Khong trung vi tri doan trong mot tai lieu | UNIQUE tren (document_id, chunk_index) cua knowledge_chunks |
+| Xoa tai lieu keo theo xoa doan | FOREIGN KEY voi ON DELETE CASCADE |
 
 ## Phu luc F. Mo ta chi tiet kiem thu hieu nang
 
@@ -206,10 +217,14 @@ Bang G.1 - Bien moi truong runtime
 | JWT_ACCESS_SECRET | - | Bat buoc, it nhat 32 byte, app dung ngay neu thieu |
 | REFRESH_TOKEN_PEPPER | - | Bat buoc, it nhat 32 byte |
 | ACCESS_TOKEN_TTL | 900 | Thoi gian song access token, giay |
-| AI_PROVIDER | mock | Chon gia lap hoac gemini |
-| GEMINI_API_KEY | - | Bat buoc khi AI_PROVIDER la gemini |
+| AI_PROVIDER | mock | Chon gia lap, gemini, mock-rag hoac gemini-rag |
+| GEMINI_API_KEY | - | Bat buoc khi AI_PROVIDER la gemini hoac gemini-rag |
 | GEMINI_MODEL | gemini-3.5-flash-lite | Model AI su dung |
 | AI_REQUEST_TIMEOUT_MS | 45000 | Thoi gian cho toi da cho yeu cau AI |
+| EMBEDDING_PROVIDER | mock | Chon gia lap hoac gemini de sinh vector RAG |
+| EMBEDDING_MODEL | text-embedding-004 | Model sinh vector, phai khop so chieu cot vector |
+| RAG_TOP_K | 5 | So doan toi da tra ve moi lan tra cuu |
+| RAG_MIN_SCORE | 0.15 | Nguong similarity toi thieu de giu doan trong ket qua |
 | RATE_LIMIT_ENABLED | true | Bat tat toan bo gioi han tan cong |
 | RATE_LIMIT_WINDOW_MS | 60000 | Cua so thoi gian dem yeu cau |
 | RATE_LIMIT_MAX | 120 | Nguong toan cuc, yeu cau/phut/dia chi IP |

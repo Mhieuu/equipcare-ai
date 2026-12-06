@@ -413,7 +413,7 @@ export class IamService {
 
   /**
    * listAuditLogs — removed in cut. Write operations still call writeAudit().
-   * Audit logs can be queried directly from DB or via a future dedicated service.
+   * Audit logs cần be queried directly from DB or via a future dedicated service.
    */
 
   // -------------------------------------------------------------------------
@@ -478,7 +478,7 @@ export class IamService {
       email: u.email,
       departmentId: u.department_id,
       isLocked: u.is_locked,
-      // isActive is the inverse of isLocked; true means the user can log in.
+      // isActive is the inverse of isLocked; true means the user cần log in.
       isActive: !u.is_locked,
       mustChangePassword: u.must_change_password,
       authVersion: u.auth_version,

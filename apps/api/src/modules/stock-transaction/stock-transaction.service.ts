@@ -11,24 +11,48 @@ import type {
 } from './dto/stock-transaction.dto';
 
 /**
+ * kiểm tra lỗi có phải serialization/deadlock của Postgres hay không.
+ *
+ * Mã lỗi:
+ *   - 40001 `could not serialize access due to concurrent update` (serialization_failure)
+ *   - 40P01 `deadlock detected` (deadlock_detected)
+ *
+ * Prisma bọc lỗi trong `Prisma.PrismaClientKnownRequestError` với `code` là mã
+ * SQLSTATE của Postgres. Với raw query bị fail, mã lỗi nằm ở `meta.code`
+ * (xem log: `prisma:error Raw query failed. Code: '40001'`).
+ */
+function isSerializationFailure(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: unknown; message?: unknown; meta?: { code?: unknown } };
+  const codes = [e.code, e.meta?.code].filter((c) => typeof c === 'string');
+  if (codes.some((c) => c === '40001' || c === '40P01')) return true;
+  const msg = typeof e.message === 'string' ? e.message : '';
+  return (
+    msg.includes('could not serialize access') ||
+    msg.includes('deadlock detected') ||
+    msg.includes('Serialization failure')
+  );
+}
+
+/**
  * StockTransactionService - M7 (Doc04 section 5.6 + Q-06 full).
  *
- * ISSUE    - xuat kho cho WO (giam on_hand). WO ACTIVE moi duoc issue.
- * RETURN   - tra lai kho tu ISSUE (tang on_hand). Reference original_stock_tx_id,
- *            quantity <= (quantity ISSUE goc - tong RETURN truoc do).
- * RECEIPT  - nhap kho (tang on_hand).
- * ADJUSTMENT - dieu chinh (quantity positive=tang, negative=giam), require reason.
+ * ISSUE    - xuất kho cho WO (giảm on_hand). WO ACTIVE mới được issue.
+ * RETURN   - trả lại kho từ ISSUE (tăng on_hand). Reference original_stock_tx_id,
+ *            quantity <= (quantity ISSUE goc - tong RETURN trước do).
+ * RECEIPT  - nhap kho (tăng on_hand).
+ * ADJUSTMENT - dieu chinh (quantity positive=tăng, negative=giảm), require reason.
  *
  * Q-06 net_issued_quantity check:
- *   WORK_ORDER_ISSUE se ky approval_revision_id tu approval cua WO neu co
- *   `requires_approval=true`; service se aggregate net_issued cho revision do va
- *   check vs budget (bang so luong) cua revision.
+ *   WORK_ORDER_ISSUE sẽ kỷ approval_revision_id từ approval của WO nếu có
+ *   `requires_approval=true`; service sẽ aggregate net_issued cho revision do và
+ *   check vs budget (bang số lượng) của revision.
  *
  * Concurrency:
  *   - Atomic: UPDATE parts SET on_hand = on_hand +/- ?, row_version=row_version+1
  *     WHERE id=? AND row_version=? RETURNING ...
- *   - CHECK parts.on_hand >= 0 lam defense-in-depth.
- *   - Su dung Prisma transaction (muc dich isolation).
+ *   - CHECK parts.on_hand >= 0 làm defense-in-depth.
+ *   - Sự dùng Prisma transaction (mục đích isolation).
  */
 @Injectable()
 export class StockTransactionService {
@@ -40,7 +64,7 @@ export class StockTransactionService {
   // ISSUE / RETURN / RECEIPT / ADJUST
   // ---------------------------------------------------------------------------
 
-  /** ISSUE cho WO - giam on_hand. Co the kem approval_revision_id neu part.requires_approval. */
+  /** ISSUE cho WO - giảm on_hand. Có thể kem approval_revision_id nếu part.requires_approval. */
   async issueForWorkOrder(actorId: string, workOrderId: string, dto: IssuePartDto) {
     return this.runTransaction(async (tx) => {
       const wo = await tx.work_orders.findUnique({ where: { id: workOrderId } });
@@ -53,12 +77,12 @@ export class StockTransactionService {
         });
       }
 
-      const part = await this.lockPart(tx, dto.partId);
+      const part = await this.findPartForUpdate(tx, dto.partId);
       const requiresApproval = part.requires_approval;
       let approvalRevisionId: string | null = null;
       if (requiresApproval) {
-        // Lay revision approved gan nhat (chenh lech APPROVED o M6).
-        // Simple: APPROVED status moi duoc issue; approved_revisions cu the.
+        // Lấy revision approved gắn nhất (chenh lech APPROVED o M6).
+        // Simple: APPROVED status mới được issue; approved_revisions cu the.
         const rev = await tx.approval_revisions.findFirst({
           where: { approval: { work_order_id: workOrderId, status: 'APPROVED' } },
           orderBy: { created_at: 'desc' },
@@ -93,19 +117,22 @@ export class StockTransactionService {
           operation_key: opKey,
         },
       });
-      await writeAudit({
-        actorId,
-        actorType: 'USER',
-        action: 'stock.issue',
-        objectType: 'StockTransaction',
-        objectKey: txRow.id,
-        newValue: { partId: dto.partId, quantity: dto.quantity, workOrderId },
-      });
+      await writeAudit(
+        {
+          actorId,
+          actorType: 'USER',
+          action: 'stock.issue',
+          objectType: 'StockTransaction',
+          objectKey: txRow.id,
+          newValue: { partId: dto.partId, quantity: dto.quantity, workOrderId },
+        },
+        tx,
+      );
       return { transaction: this.toDto(txRow), onHand: updated.on_hand.toString() };
     });
   }
 
-  /** RETURN cho WO - tang on_hand. Phai co original_stock_tx_id (ISSUE goc). */
+  /** RETURN cho WO - tăng on_hand. Phải có original_stock_tx_id (ISSUE goc). */
   async returnForWorkOrder(actorId: string, workOrderId: string, dto: ReturnPartDto) {
     return this.runTransaction(async (tx) => {
       const orig = await tx.stock_transactions.findUnique({
@@ -143,7 +170,7 @@ export class StockTransactionService {
           { issueQty: orig.quantity.toString() },
         );
       }
-      // Tong RETURN da ghi nhan truoc do (khong tinh APPROVED)
+      // Tong RETURN da ghi nhận trước do (không tính APPROVED)
       const prevReturns = await tx.stock_transactions.aggregate({
         where: {
           original_stock_tx_id: dto.originalStockTxId,
@@ -166,7 +193,7 @@ export class StockTransactionService {
         );
       }
 
-      await this.lockPart(tx, partId);
+      await this.findPartForUpdate(tx, partId);
       const opKey = cryptoUUID();
       const updated = await this.updateOnHand(tx, partId, qtyReturn);
       const txRow = await tx.stock_transactions.create({
@@ -184,22 +211,25 @@ export class StockTransactionService {
           operation_key: opKey,
         },
       });
-      await writeAudit({
-        actorId,
-        actorType: 'USER',
-        action: 'stock.return',
-        objectType: 'StockTransaction',
-        objectKey: txRow.id,
-        newValue: { partId, quantity: dto.quantity, originalStockTxId: dto.originalStockTxId },
-      });
+      await writeAudit(
+        {
+          actorId,
+          actorType: 'USER',
+          action: 'stock.return',
+          objectType: 'StockTransaction',
+          objectKey: txRow.id,
+          newValue: { partId, quantity: dto.quantity, originalStockTxId: dto.originalStockTxId },
+        },
+        tx,
+      );
       return { transaction: this.toDto(txRow), onHand: updated.on_hand.toString() };
     });
   }
 
-  /** RECEIPT - nhap kho (tang on_hand). */
+  /** RECEIPT - nhap kho (tăng on_hand). */
   async receipt(actorId: string, dto: RecordStockMovementDto) {
     return this.runTransaction(async (tx) => {
-      const part = await this.lockPart(tx, dto.partId);
+      const part = await this.findPartForUpdate(tx, dto.partId);
       const qtyDec = new Prisma.Decimal(dto.quantity);
       const opKey = cryptoUUID();
       const updated = await this.updateOnHand(tx, dto.partId, qtyDec);
@@ -217,14 +247,17 @@ export class StockTransactionService {
           operation_key: opKey,
         },
       });
-      await writeAudit({
-        actorId,
-        actorType: 'USER',
-        action: 'stock.receipt',
-        objectType: 'StockTransaction',
-        objectKey: txRow.id,
-        newValue: { partId: dto.partId, quantity: dto.quantity },
-      });
+      await writeAudit(
+        {
+          actorId,
+          actorType: 'USER',
+          action: 'stock.receipt',
+          objectType: 'StockTransaction',
+          objectKey: txRow.id,
+          newValue: { partId: dto.partId, quantity: dto.quantity },
+        },
+        tx,
+      );
       return { transaction: this.toDto(txRow), onHand: updated.on_hand.toString() };
     });
   }
@@ -239,7 +272,7 @@ export class StockTransactionService {
       );
     }
     return this.runTransaction(async (tx) => {
-      await this.lockPart(tx, dto.partId);
+      await this.findPartForUpdate(tx, dto.partId);
       const qtyDec = new Prisma.Decimal(dto.quantity);
       const opKey = cryptoUUID();
       const updated = await this.updateOnHand(tx, dto.partId, qtyDec);
@@ -256,14 +289,17 @@ export class StockTransactionService {
           operation_key: opKey,
         },
       });
-      await writeAudit({
-        actorId,
-        actorType: 'USER',
-        action: 'stock.adjust',
-        objectType: 'StockTransaction',
-        objectKey: txRow.id,
-        newValue: { partId: dto.partId, quantity: dto.quantity, reason: dto.reason },
-      });
+      await writeAudit(
+        {
+          actorId,
+          actorType: 'USER',
+          action: 'stock.adjust',
+          objectType: 'StockTransaction',
+          objectKey: txRow.id,
+          newValue: { partId: dto.partId, quantity: dto.quantity, reason: dto.reason },
+        },
+        tx,
+      );
       return { transaction: this.toDto(txRow), onHand: updated.on_hand.toString() };
     });
   }
@@ -288,16 +324,60 @@ export class StockTransactionService {
   // Helpers
   // ---------------------------------------------------------------------------
 
+  /**
+   * Chạy giao dịch ở mức SERIALIZABLE, có retry khi gặp lỗi serialization.
+   *
+   * Vì sao cần retry:
+   *   Postgres trả lỗi `40001 could not serialize access due to concurrent update`
+   *   khi hai giao dịch cùng đụng vào cùng hàng. Ở mức SERIALIZABLE đây là hành
+   *   vì BÌNH THƯỜNG khi có giao dịch song song (ví dụ 2 request ISSUE cùng
+   *   lúc, hoặc test E2E chạy liền các request trên cùng một part).
+   *   Không retry thì request fail với lỗi DB thay vì lỗi nghiệp vụ — vì phạm
+   *   nguyên tắc "audit/best-effort không được làm hỏng request chính".
+   *
+   *   Lưu ý: mọi thao tác trong `fn` phải idempotent khi chạy lại — vì vậy
+   *   `operation_key` (UUID sinh trước transaction) giữ nguyên qua các lần retry.
+   */
   private async runTransaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction(async (tx) => fn(tx), {
-      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      timeout: 10_000,
-      maxWait: 5_000,
-    });
+    const MAX_ATTEMPTS = 3;
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+      try {
+        return await this.prisma.$transaction(async (tx) => fn(tx), {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+          timeout: 10_000,
+          maxWait: 5_000,
+        });
+      } catch (err) {
+        lastError = err;
+        if (!isSerializationFailure(err) || attempt === MAX_ATTEMPTS) {
+          throw err;
+        }
+        // Backoff nhẹ trước khi thử lại (giảm tải khi có nhiều giao dịch).
+        await new Promise((resolve) => setTimeout(resolve, 20 * attempt));
+      }
+    }
+    throw lastError;
   }
 
-  /** Lock + lay row. UPDATE parts WHERE id=? RETURNING row_version. */
-  private async lockPart(tx: Prisma.TransactionClient, partId: string) {
+  /**
+   * Lấy row của linh kiện trong transaction (kiểm tra tồn tại + đọc giá trị).
+   *
+   * Lưu ý về tên hàm: hàm này KHÔNG khoá row (`SELECT ... FOR UPDATE`).
+   * Việc chống race dựa vào 2 cơ chế khác:
+   *   1. `SERIALIZABLE` isolation (xem `runTransaction`) — Postgres phát hiện
+   *      giao dịch đọc-ghi xung đột và trả lỗi 40001, service retry.
+   *   2. `UPDATE ... SET on_hand = on_hand + delta` trong `updateOnHand` là
+   *      atomic ở mức câu lệnh — không thể mất cập nhật (lost update).
+   *
+   * @param tx Transaction client.
+   * @param partId ID linh kiện.
+   * @returns {Promise<parts>} row của linh kiện.
+   */
+  private async findPartForUpdate(
+    tx: Prisma.TransactionClient,
+    partId: string,
+  ) {
     const r = await tx.parts.findUnique({ where: { id: partId } });
     if (!r) {
       throw AppError.notFound('Khong tim thay linh kien', { partId });
@@ -307,7 +387,7 @@ export class StockTransactionService {
 
   /**
    * Atomic update on_hand +/- delta.
-   * Su dung `RETURNING` de lay row moi; trigger se check on_hand >= 0.
+   * Sự dùng `RETURNING` để lấy row mới; trigger sẽ check on_hand >= 0.
    */
   private async updateOnHand(tx: Prisma.TransactionClient, partId: string, delta: Prisma.Decimal) {
     try {
@@ -360,15 +440,15 @@ export class StockTransactionService {
     approvalRevisionId: string,
     additionalQty: Prisma.Decimal | number,
   ) {
-    // Net issued quantity cua RIENG part nay (Doc04 §5.6 + Q-06):
-    //   net(part) = SUM(ISSUE cua part trong revision)
-    //              - SUM(RETURN tro ve cac ISSUE do)
-    //   budget(part) = approval_revision_parts.quantity cua part trong revision
+    // Net issued quantity của Riêng part này (Doc04 §5.6 + Q-06):
+    //   net(part) = SUM(ISSUE của part trong revision)
+    //              - SUM(RETURN trò về các ISSUE do)
+    //   budget(part) = approval_revision_parts.quantity của part trong revision
     //
-    // Luu y: phai scope theo part. Revision co the chua nhieu part, moi part
-    // co limit rieng trong approval_revision_parts — neu gom tat ca ISSUE cua
-    // revision vao 1 tong thi se so sanh tong cua part A voi limit cua part B
-    // va reject sai (false positive).
+    // Lưu y: phải scope theo part. Revision có thể chưa nhiều part, mới part
+    // có limit riêng trong approval_revision_parts — nếu gom tắt cả ISSUE của
+    // revision vào 1 tong thi sẽ số sanh tong của part A với limit của part B
+    // và reject sai (false positive).
     const issueRows = await tx.stock_transactions.findMany({
       where: {
         approval_revision_id: approvalRevisionId,
@@ -384,8 +464,8 @@ export class StockTransactionService {
       new Prisma.Decimal(0),
     );
 
-    // RETURN khong ghi approval_revision_id — lien ket qua original_stock_tx_id
-    // tro ve ISSUE goc (xem returnForWorkOrder).
+    // RETURN không ghi approval_revision_id — lien kết quả original_stock_tx_id
+    // trò về ISSUE goc (xem returnForWorkOrder).
     const issueIds = issueRows.map((r: { id: string }) => r.id);
     const returned = issueIds.length
       ? (
@@ -402,9 +482,9 @@ export class StockTransactionService {
 
     const net = issued.minus(returned).plus(new Prisma.Decimal(additionalQty));
 
-    // Lay budget cua revision cho part nay.
-    // NOTE: field la `revision_id` (khong phai `approval_revision_id`) — day la
-    // khoa cua bang approval_revision_parts trong schema.prisma.
+    // Lấy budget của revision cho part này.
+    // NOTE: field là `revision_id` (không phải `approval_revision_id`) — day là
+    // khoa của bang approval_revision_parts trong schema.prisma.
     const revisionParts = await tx.approval_revision_parts.findMany({
       where: { revision_id: approvalRevisionId, part_id: partId },
     });

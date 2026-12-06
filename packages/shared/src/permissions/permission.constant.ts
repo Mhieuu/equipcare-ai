@@ -57,6 +57,10 @@ export const Permission = {
   DASHBOARD_VIEW: 'dashboard:view',
   REPORT_EXPORT: 'report:export',
 
+  // Knowledge (RAG — kho trí thức)
+  KNOWLEDGE_READ: 'knowledge:read',
+  KNOWLEDGE_MANAGE: 'knowledge:manage',
+
   // Admin (IAM)
   IAM_USER_READ: 'iam:user:read',
   IAM_USER_MANAGE: 'iam:user:manage',

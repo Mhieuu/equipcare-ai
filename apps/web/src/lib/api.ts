@@ -39,7 +39,7 @@ interface ApiOptions extends RequestInit {
  * `/api/runtime-config` đọc `process.env` lúc runtime → đổi URL API chỉ cần
  * restart container, không cần build lại image.
  *
- * - `getApiBaseUrl()` — dạng sync, dùng khi cần giá trị ngay (fallback build-time).
+ * - `getApiBaseUrl()` — dạng sync, dùng khi cần giá trị ngày (fallback build-time).
  * - `resolveApiBaseUrl()` — dạng async, đọc `/api/runtime-config` một lần rồi cache.
  */
 let cachedApiBaseUrl: string | null = null;

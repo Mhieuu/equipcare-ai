@@ -34,6 +34,7 @@ import { Prisma } from '@prisma/client';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { disconnectPrisma } from '@equipcare/backend-core';
+import { cleanupTestData } from './test-cleanup';
 
 async function bootstrap() {
   const moduleRef: TestingModule = await Test.createTestingModule({
@@ -105,6 +106,8 @@ describe('Q-06: net_issued_quantity budget enforcement (Doc04 §5.6)', () => {
   });
 
   afterAll(async () => {
+    // Dọn dữ liệu test (part Q06-PART-*, asset, cost_entry…) để DB không bị nhiễu.
+    if (prisma) await cleanupTestData(prisma);
     if (app) await app.close();
     else if (moduleRef) await moduleRef.close();
     await disconnectPrisma();

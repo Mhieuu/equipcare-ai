@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import type { CreatePartDto, UpdatePartDto, ListPartsQueryDto } from './dto/part.dto';
 
 /**
- * Part relations cho UI: don vi + vi tri (FE hien thi `part.department.name`,
+ * Part relations cho UI: don vì + vì trí (FE hiển thị `part.department.name`,
  * `part.location.name`).
  */
 const PART_RELATIONS = {
@@ -17,9 +17,9 @@ const PART_RELATIONS = {
  * PartService - M7 (Doc04 section 5.6).
  *
  * CRUD + list (filter isActive/lowStock) + low-stock alert.
- * - low-stock alert: trigger DB se ghi notifications khi on_hand < minimum_stock
- *   (auto-generated, khong can service call).
- * - Update part khong thay doi on_hand (chi admin adjustment moi doi).
+ * - low-stock alert: trigger DB sẽ ghi notifications khi on_hand < minimum_stock
+ *   (auto-generated, không cần service call).
+ * - Update part không thay đổi on_hand (chỉ admin adjustment mới đổi).
  */
 @Injectable()
 export class PartService {
@@ -170,7 +170,7 @@ export class PartService {
       unit: p.unit,
       departmentId: p.department_id,
       locationId: p.location_id,
-      // Nested de FE hien thi ten don vi / vi tri (truoc day chi co ID -> UI in "undefined").
+      // Nested để FE hiển thị tên don vì / vì trí (trước day chỉ có ID -> UI in "undefined").
       department: p.department ?? null,
       location: p.location ?? null,
       onHand: p.on_hand?.toString() ?? '0',

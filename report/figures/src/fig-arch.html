@@ -17,7 +17,7 @@
 <div class="layer">
   <div class="lbl">Lớp trình bày - Client</div>
   <div class="row">
-    <div class="box"><b>Web App</b><br>Next.js 14 App Router<br>21 trang giao diện</div>
+    <div class="box"><b>Web App</b><br>Next.js 14 App Router<br>22 trang giao diện</div>
     <div class="box"><b>Responsive / PWA</b><br>Tailwind CSS</div>
     <div class="box"><b>Xuất báo cáo</b><br>CSV client-side</div>
   </div>
@@ -28,12 +28,13 @@
 <div class="layer">
   <div class="lbl">Lớp API - NestJS 10 (Modular Monolith)</div>
   <div class="row">
-    <div class="box"><b>Auth / IAM</b><br>JWT + RBAC<br>16 controller</div>
-    <div class="box"><b>Asset / Incident</b><br>87 endpoint REST</div>
+    <div class="box"><b>Auth / IAM</b><br>JWT + RBAC<br>17 controller</div>
+    <div class="box"><b>Asset / Incident</b><br>93 endpoint REST</div>
     <div class="box"><b>Work Order / Approval</b><br>State machine</div>
     <div class="box"><b>Inventory / Cost</b><br>Transaction DB</div>
     <div class="box"><b>Maintenance</b><br>Scheduler 60s</div>
     <div class="box ai"><b>AI Module</b><br>Gemini / Mock</div>
+    <div class="box ai"><b>RAG Module</b><br>pgvector + HNSW</div>
   </div>
   <div style="text-align:center; font-size:12px; color:#555; margin-top:10px;">
     Guard chain: AuthGuard &rarr; PermissionGuard &rarr; Scope check &rarr; Service
@@ -43,8 +44,9 @@
 <div class="arrow">&#9660;</div>
 
 <div class="row">
-  <div class="box db"><b>PostgreSQL 16</b><br>30 bang - Prisma 5 ORM<br>12 migration</div>
+  <div class="box db"><b>PostgreSQL 16 + pgvector</b><br>32 bảng - Prisma 5 ORM<br>12 migration</div>
   <div class="box ai"><b>AI Provider</b><br>gemini-3.5-flash-lite<br>fallback Mock</div>
+  <div class="box ai"><b>Embedding Provider</b><br>text-embedding-004 (768)</div>
   <div class="box"><b>Reverse Proxy</b><br>Caddy / Nginx<br>HTTPS + rate limit</div>
 </div>
 

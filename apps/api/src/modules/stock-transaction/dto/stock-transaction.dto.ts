@@ -12,7 +12,7 @@ export class RecordStockMovementDto {
   @IsUUID()
   partId!: string;
 
-  /** So luong: RECEIPT > 0; ADJUSTMENT co the am. */
+  /** Số lượng: RECEIPT > 0; ADJUSTMENT có thể am. */
   @IsNumber()
   quantity!: number;
 

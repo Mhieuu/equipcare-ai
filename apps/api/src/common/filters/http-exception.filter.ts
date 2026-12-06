@@ -16,7 +16,7 @@ import { Prisma } from '@prisma/client';
  *
  * Áp dụng cho:
  * - AppError (domain error từ backend-core) → giữ nguyên status + code + details.
- * - Prisma error (P2002 unique, P2025 not found, P2003 FK) → map sang HTTP phù hợp.
+ * - Prisma error (P2002 unique, P2025 not found, P2003 FK) → map sáng HTTP phù hợp.
  * - HttpException (Nest built-in) → giữ status + message.
  * - Mọi error khác → 500 INTERNAL_ERROR (log đầy đủ stack, không leak cho client).
  *
@@ -66,7 +66,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       };
     }
 
-    // 2) Prisma errors — map sang HTTP chuẩn.
+    // 2) Prisma errors — map sáng HTTP chuẩn.
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       return {
         status: this.prismaToStatus(exception),
@@ -101,7 +101,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       };
     }
 
-    // 4) Unknown — 500, không leak chi tiết.
+    // 4) Unknown — 500, không leak chỉ tiết.
     const fallback: ApiErrorBody = {
       code: 'INTERNAL_ERROR',
       message: 'Đã xảy ra lỗi hệ thống. Vui lòng thử lại hoặc liên hệ quản trị.',

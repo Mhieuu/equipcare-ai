@@ -88,6 +88,7 @@ model users {
   stock_transactions       stock_transactions[]
   ai_requests              ai_requests[]
   system_settings          system_settings[]
+  knowledge_documents      knowledge_documents[]
   role_permissions_granted role_permissions[]    @relation("rp_granted_by")
 
   @@index([department_id])
@@ -204,6 +205,7 @@ model asset_types {
 
   assets              assets[]
   part_asset_types    part_asset_types[]
+  knowledge_documents knowledge_documents[]
 }
 
 model assets {
@@ -672,4 +674,56 @@ model system_settings {
   row_version Int      @default(1)
 
   updated_by_user users @relation(fields: [updated_by], references: [id], onDelete: Restrict, onUpdate: Restrict)
+}
+
+// =================================================================
+// NHÓM G — RAG: kho tri thức (2 bảng)
+// =================================================================
+
+/// Tài liệu nguồn của kho tri thức (RAG). Mỗi tài liệu được chunk + embedding
+/// rồi lưu vào `knowledge_chunks`.
+model knowledge_documents {
+  id              String    @id @default(uuid()) @db.Uuid
+  title           String    @db.VarChar(300)
+  source_name     String    @unique @db.VarChar(300)
+  mime_type       String    @default("text/plain") @db.VarChar(100)
+  size_bytes      Int       @default(0)
+  asset_type_id   String?   @db.Uuid
+  status          String    @default("PENDING") @db.VarChar(20)
+  chunk_count     Int       @default(0)
+  embedding_model String    @default("gemini-embedding-001") @db.VarChar(100)
+  embedding_dim   Int       @default(768)
+  uploaded_by     String    @db.Uuid
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime  @default(now()) @db.Timestamptz(6)
+  indexed_at      DateTime? @db.Timestamptz(6)
+  row_version     Int       @default(1)
+
+  asset_type    asset_types?       @relation(fields: [asset_type_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  uploaded_by_user users            @relation(fields: [uploaded_by], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  chunks        knowledge_chunks[]
+
+  @@index([status])
+  @@index([asset_type_id])
+  @@index([uploaded_by])
+}
+
+/// Đoạn văn bản đã chunk từ `knowledge_documents`, kèm vector embedding.
+/// Cột `embedding` (vector(768)) được quản lý bằng raw SQL vì Prisma chưa hỗ trợ
+/// kiểu `vector` — xem apps/api/src/modules/knowledge/knowledge.service.ts.
+model knowledge_chunks {
+  id          String   @id @default(uuid()) @db.Uuid
+  document_id String   @db.Uuid
+  chunk_index Int
+  content     String
+  token_count Int      @default(0)
+  char_start  Int      @default(0)
+  char_end    Int      @default(0)
+  heading     String?  @db.VarChar(300)
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  document knowledge_documents @relation(fields: [document_id], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([document_id, chunk_index])
+  @@index([document_id])
 }

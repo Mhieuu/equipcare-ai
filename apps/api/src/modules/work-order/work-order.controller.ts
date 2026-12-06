@@ -36,10 +36,10 @@ import {
  *  - WORK_ORDER_CREATE       : POST /work-orders
  *  - WORK_ORDER_ASSIGN       : PATCH /:id/assign
  *  - WORK_ORDER_TRANSITION   : PATCH /:id/transition
- *  - WORK_ORDER_COMPLETE     : POST /:id/complete (chuyen IN_PROGRESS->COMPLETED + result)
+ *  - WORK_ORDER_COMPLETE     : POST /:id/complete (chuyển IN_PROGRESS->COMPLETED + result)
  *  - WORK_ORDER_CANCEL       : POST /:id/cancel
  *
- * Note: /notes co permission WORK_ORDER_TRANSITION (pause/resume cung la lifecycle).
+ * Note: /notes có permission WORK_ORDER_TRANSITION (pause/resume cũng là lifecycle).
  */
 @Controller('work-orders')
 @UseGuards(JwtAuthGuard, PermissionGuard)

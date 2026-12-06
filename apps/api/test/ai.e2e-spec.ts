@@ -7,6 +7,8 @@ import helmet from 'helmet';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { AiRequestStatus } from '@equipcare/shared';
+import { disconnectPrisma } from '@equipcare/backend-core';
+import { cleanupTestData } from './test-cleanup';
 
 async function loginAdmin(app: INestApplication) {
   const res = await request(app.getHttpServer())
@@ -110,8 +112,13 @@ describe('AI E2E (M4 — TC-AI-01..06)', () => {
   });
 
   afterAll(async () => {
+    // Dọn asset TEST-AI-* + incident test để DB không bị nhiễu.
+    if (prisma) await cleanupTestData(prisma);
     if (app) await app.close();
     if (moduleRef) await moduleRef.close();
+    // Đóng connection pool Prisma — nếu không, event loop còn handle mở và
+    // Jest kết thúc với exit code 1 dù toàn bộ test đều pass.
+    await disconnectPrisma();
   });
 
   // -------------------------------------------------------------------------

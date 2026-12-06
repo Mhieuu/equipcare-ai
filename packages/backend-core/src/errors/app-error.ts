@@ -43,4 +43,9 @@ export class AppError extends Error {
   static unprocessable(code: string, message: string, details?: Record<string, unknown>): AppError {
     return new AppError(code, message, 422, details);
   }
+
+  /** Lỗi nội bộ 500 — dùng khi hệ thống không xử lý được (vd ingest RAG thất bại). */
+  static internal(message = 'Internal server error', details?: Record<string, unknown>): AppError {
+    return new AppError('INTERNAL_ERROR', message, 500, details);
+  }
 }

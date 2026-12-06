@@ -1,10 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { disconnectPrisma } from '@equipcare/backend-core';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { cleanupTestData } from './test-cleanup';
 
 async function loginAdmin(app: INestApplication) {
   const res = await request(app.getHttpServer())
@@ -63,8 +65,13 @@ describe('M10 endpoint coverage tests', () => {
   });
 
   afterAll(async () => {
+    // Dọn dữ liệu test (asset, maintenance_plan…) để DB không bị nhiễu.
+    if (prisma) await cleanupTestData(prisma);
     if (moduleRef) await moduleRef.close();
-  });
+      // Đóng connection pool Prisma — nếu không, event loop còn handle mở và
+    // Jest kết thúc với exit code 1 dù toàn bộ test đều pass.
+    await disconnectPrisma();
+});
 
   // TC-DASH-CT: cost trend
   it('TC-DASH-CT: GET /dashboard/cost-trend returns monthly buckets', async () => {

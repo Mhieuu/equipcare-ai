@@ -6,25 +6,25 @@ import { AppError } from '../errors/app-error.js';
  *
  * Lifecycle (proposer-driven):
  *   DRAFT            -> SUBMITTED          (submit)
- *   DRAFT            -> CANCELLED          (cancel tu draft)
- *   SUBMITTED        -> INFO_REQUESTED     (reviewer yeu cau them thong tin)
- *   SUBMITTED        -> APPROVED           (reviewer duyet)
- *   SUBMITTED        -> REJECTED           (reviewer tu choi)
- *   INFO_REQUESTED   -> DRAFT              (proposer chinh sua thanh revision moi)
- *   INFO_REQUESTED   -> CANCELLED          (proposer rut)
- *   REJECTED         -> DRAFT              (proposer mo revision moi)
+ *   DRAFT            -> CANCELLED          (cancel từ draft)
+ *   SUBMITTED        -> INFO_REQUESTED     (reviewer yeu cau thêm thông tin)
+ *   SUBMITTED        -> APPROVED           (reviewer duyệt)
+ *   SUBMITTED        -> REJECTED           (reviewer từ choi)
+ *   INFO_REQUESTED   -> DRAFT              (proposer chinh sửa thanh revision mới)
+ *   INFO_REQUESTED   -> CANCELLED          (proposer rút)
+ *   REJECTED         -> DRAFT              (proposer mở revision mới)
  *   APPROVED, CANCELLED -> terminal
  *
- * Self-approval (FR-APR-09): DB trigger (0006_cost_approval) chan approval_event
+ * Self-approval (FR-APR-09): DB trigger (0006_cost_approval) chặn approval_event
  * type='APPROVED' khi actor_id == approval.proposer_id.
  *
- * Quy uoc service layer:
- *   - submit(): DRAFT or INFO_REQUESTED -> SUBMITTED (tao revision moi + event SUBMITTED)
+ * Quy ước service layer:
+ *   - submit(): DRAFT or INFO_REQUESTED -> SUBMITTED (tạo revision mới + event SUBMITTED)
  *   - requestInfo(): SUBMITTED -> INFO_REQUESTED
- *   - approve(): SUBMITTED -> APPROVED (cho IN_PROGRESS WO tro lai)
+ *   - approve(): SUBMITTED -> APPROVED (cho IN_PROGRESS WO trò lại)
  *   - reject(): SUBMITTED -> REJECTED
  *   - cancel(): SUBMITTED | INFO_REQUESTED -> CANCELLED
- *   - createNewRevision(): APPROVED | REJECTED | INFO_REQUESTED -> DRAFT (revision moi)
+ *   - createNewRevision(): APPROVED | REJECTED | INFO_REQUESTED -> DRAFT (revision mới)
  */
 
 const TRANSITIONS: Record<Status, Status[]> = {
@@ -62,7 +62,7 @@ export function assertApprovalTransition(from: Status, to: Status): void {
   }
 }
 
-/** Action labels (su dung trong controller de map body.action sang target state). */
+/** Action labels (sự dùng trong controller để map body.action sáng target state). */
 export type ApprovalAction = 'submit' | 'approve' | 'reject' | 'request-info' | 'cancel';
 
 export function resolveTargetState(current: Status, action: ApprovalAction): Status {

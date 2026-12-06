@@ -22,6 +22,13 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly prisma: PrismaService) {}
 
   onModuleInit() {
+    // Cho phép tắt scheduler (dùng trong E2E test): scheduler tick chạy
+    // đồng thời với transaction của test → Postgres trả lỗi serialization
+    // (40001) và làm nhiễu dữ liệu test.
+    if (process.env.SCHEDULER_ENABLED === 'false') {
+      this.logger.log('Scheduler disabled (SCHEDULER_ENABLED=false)');
+      return;
+    }
     const intervalMs = Number(process.env.SCHEDULER_INTERVAL_MS ?? 60000);
     this.logger.log(`Scheduler tick started, every ${intervalMs}ms`);
     this.timer = setInterval(() => {

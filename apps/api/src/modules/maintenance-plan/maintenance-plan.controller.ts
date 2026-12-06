@@ -90,8 +90,8 @@ export class MaintenancePlanController {
   }
 
   /**
-   * Manual scheduler tick (debug). Production se co worker processor chay dinh ky.
-   * Co the goi qua HTTP de test manual hoac chay ngay sau khi tao plan.
+   * Manual scheduler tick (debug). Production sẽ có worker processor chạy định kỷ.
+   * Có thể gọi qua HTTP để test manual hoặc chạy ngày sau khi tạo plan.
    */
   @Post('tick')
   @Permissions(Permission.MAINTENANCE_PLAN_MANAGE)

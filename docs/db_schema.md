@@ -817,6 +817,92 @@
 | `ai.max_retries` | integer | 2 | |
 | `maintenance.due_grace_hours` | integer | 24 | Q-02 |
 | `low_stock.check_interval_minutes` | integer | 60 | Scheduler |
+| `rag.top_k` | integer | 5 | Số chunk lấy khi truy vấn RAG |
+| `rag.min_score` | numeric | 0.15 | Ngưỡng similarity tối thiểu (0..1) |
+
+---
+
+## 7.5. Nhóm RAG — Kho tri thức & vector search
+
+> Bổ sung cho module RAG (Retrieval-Augmented Generation). Yêu cầu PostgreSQL có
+> extension **pgvector** → image `pgvector/pgvector:pg16` (thay cho `postgres:16-alpine`).
+
+### 7.5.1. `knowledge_documents` — Tài liệu nguồn của kho tri thức
+
+| Cột | Kiểu | NULL | Ghi chú |
+|---|---|---|---|
+| `id` | uuid | Không | PK, `gen_random_uuid()` |
+| `title` | varchar(300) | Không | Tiêu đề hiển thị |
+| `source_name` | varchar(300) | Không | **UNIQUE** — định danh file nguồn, chống nạp trùng |
+| `mime_type` | varchar(100) | Không | CHECK: `text/plain` / `text/markdown` / `application/pdf` / `text/csv` |
+| `size_bytes` | integer | Không | CHECK ≥ 0 |
+| `asset_type_id` | uuid | Có | FK `asset_types.id` — giới hạn tài liệu cho nhóm thiết bị |
+| `status` | varchar(20) | Không | CHECK: `PENDING` → `INDEXING` → `READY` \| `FAILED` |
+| `chunk_count` | integer | Không | Số chunk đã lập chỉ mục |
+| `embedding_model` | varchar(100) | Không | vd `text-embedding-004` |
+| `embedding_dim` | integer | Không | CHECK: 768 (Gemini/OpenAI small) \| 3072 (OpenAI large) |
+| `uploaded_by` | uuid | Không | FK `users.id` |
+| `created_at`, `updated_at`, `indexed_at`, `row_version` | (M) | | |
+
+**Ràng buộc**:
+- UNIQUE `(source_name)` — nạp lại cùng tên file → `409 CONFLICT`
+- FK `asset_type_id` (`ON DELETE RESTRICT`), FK `uploaded_by` (`ON DELETE RESTRICT`)
+- CHECK `status`, `mime_type`, `size_bytes`, `chunk_count`, `embedding_dim`
+- Không lưu nội dung gốc trong DB → nội dung được chunk rồi lưu ở `knowledge_chunks`
+
+### 7.5.2. `knowledge_chunks` — Đoạn văn bản + vector embedding
+
+| Cột | Kiểu | NULL | Ghi chú |
+|---|---|---|---|
+| `id` | uuid | Không | PK |
+| `document_id` | uuid | Không | FK `knowledge_documents.id` (`ON DELETE CASCADE`) |
+| `chunk_index` | integer | Không | CHECK ≥ 0, UNIQUE cùng `document_id` |
+| `content` | text | Không | Nội dung đoạn đã chunk |
+| `token_count` | integer | Không | CHECK ≥ 0 — ước lượng token |
+| `char_start`, `char_end` | integer | Không | Vị trí trong tài liệu gốc; CHECK `char_end ≥ char_start` |
+| `heading` | varchar(300) | Có | Đường dẫn heading (vd `Quy trình X > 1. Mục A > 1.1. Mục B`) |
+| `embedding` | **vector(768)** | Không | Vector chuẩn hoá L2 của nội dung chunk |
+| `created_at` | timestamptz(6) | Không | |
+
+**Ràng buộc & chỉ mục**:
+- UNIQUE `(document_id, chunk_index)` → re-index 1 tài liệu không tạo bản sao
+- FK `document_id` (`ON DELETE CASCADE`) → xoá tài liệu tự xoá chunk
+- **Index HNSW cosine**: `USING hnsw (embedding vector_cosine_ops)` → truy vấn top-k nhanh
+- Không dùng Prisma Client cho cột `embedding` (Prisma chưa hỗ trợ native `vector`)
+  → dùng raw SQL có tham số hoá (`Prisma.sql`) tại `packages/backend-core/src/rag/vector-retriever.ts`
+
+**Toán tử pgvector dùng trong hệ thống**:
+
+| Toán tử | Ý nghĩa | Dùng ở đâu |
+|---|---|---|
+| `<=>` | cosine distance | `ORDER BY embedding <=> $query` (truy vấn top-k) |
+| `1 - (<=>)` | cosine similarity ∈ [0,1] | Điểm hiển thị cho người dùng |
+
+### 7.5.3. Quy trình ingest & truy vấn
+
+```
+Nạp tài liệu:
+  POST /knowledge/documents
+    → tạo knowledge_documents (status=PENDING → INDEXING)
+    → chunkText(): tách theo heading, giữ đường dẫn heading, overlap 200 ký tự
+    → EmbeddingProvider.embed(): batch 100 đoạn/lần (Gemini batchEmbedContents)
+    → INSERT knowledge_chunks kèm vector (L2-normalize)
+    → status=READY, chunk_count=N, indexed_at=now()
+
+Truy vấn:
+  POST /knowledge/search  (hoặc RagAiProvider gọi nội bộ)
+    → embed câu hỏi (768 chiều)
+    → SELECT ... ORDER BY embedding <=> $query LIMIT k   (dùng index HNSW)
+    → similarity = 1 - distance, lọc theo ngưỡng RAG_MIN_SCORE
+    → buildRagContext(): đánh số [1][2]... để LLM trích dẫn
+```
+
+**Điểm bảo mật & vận hành**:
+- Provider embedding tách khỏi provider LLM (`EMBEDDING_PROVIDER` vs `AI_PROVIDER`)
+  → có thể dùng Gemini cho LLM nhưng mock embedding cho CI (test chạy offline).
+- `EMBEDDING_PROVIDER=gemini` **không** fallback im lặng sang mock (tránh RAG "chạy" nhưng
+  vector toàn 0 trong production).
+- RAG là "phao cứu hộ": nếu bước retrieve lỗi, request AI vẫn chạy zero-shot và log warn.
 
 ---
 
@@ -886,6 +972,8 @@ Doc04 §2 TK-06 nói "ma trận quyền được hiện thực có phiên bản 
 | `notifications` | `(recipient_id, created_at)`, `(recipient_id) WHERE read_at IS NULL` partial | Cá nhân + chưa đọc (service/controller đã xóa, chỉ còn DB) |
 | `audit_logs` | `(object_type, object_key, created_at)` | Truy vết đối tượng |
 | `ai_requests` | `(requested_by, created_at)`, `(asset_id, created_at)` | Tra cứu gợi ý |
+| `knowledge_documents` | `(status)`, `(asset_type_id)`, `(uploaded_by)` | Lọc tài liệu kho tri thức |
+| `knowledge_chunks` | UNIQUE `(document_id, chunk_index)`, `(document_id)`, **HNSW `(embedding vector_cosine_ops)`** | Truy vấn vector top-k (RAG) |
 
 Bổ sung chỉ mục cho FK chưa được bao phủ bởi chỉ mục có cột dẫn đầu phù hợp; không tạo lại từ PK/UNIQUE. Đo EXPLAIN trước khi thêm rộng hoặc JSON.
 
@@ -1025,6 +1113,10 @@ erDiagram
   assets ||--o{ ai_requests : context
   incidents ||--o{ ai_requests : analyze
   work_orders ||--o{ ai_requests : summarize
+
+  asset_types ||--o{ knowledge_documents : applies_to
+  users ||--o{ knowledge_documents : uploaded_by
+  knowledge_documents ||--o{ knowledge_chunks : split_into
 ```
 
 ---

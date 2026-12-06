@@ -24,7 +24,8 @@
     "build": "pnpm -r --filter \"./apps/*\" --filter \"./packages/*\" run build",
     "lint": "eslint \"apps/**/src/**/*.ts\" \"packages/**/src/**/*.ts\"",
     "typecheck": "pnpm -r --filter \"./apps/*\" --filter \"./packages/*\" run typecheck",
-    "test": "pnpm -r --filter \"./apps/*\" --filter \"./packages/*\" run test"
+    "test": "pnpm -r --workspace-concurrency=1 --filter \"./apps/*\" --filter \"./packages/*\" run test",
+    "doc:validate": "node report/tools/validate-md.js"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "7.18.0",

@@ -21,7 +21,7 @@ import type {
   UpdateAssetDto,
 } from './dto/asset.dto.js';
 
-/** Phieu cong viec dang mo cua 1 thiet bi (doc cho DTO mapper). */
+/** Phiếu công việc đang mở của 1 thiết bị (đọc cho DTO mapper). */
 interface AssetWorkOrderRow {
   id: string;
   code: string;
@@ -67,9 +67,9 @@ export class AssetService {
       ];
     }
 
-    // Lay activity_status tu view v_asset_state (M10 JOIN work_orders MAINTENANCE/REPAIR).
-    // Lay sub-select activeWoKinds (REPAIR/MAINTENANCE) de truyen cho deriveActivityStatus
-    // (FE cung can derived label - Q-08 mapping).
+    // Lấy activity_status từ view v_asset_state (M10 JOIN work_orders MAINTENANCE/REPAIR).
+    // Lấy sub-select activeWoKinds (REPAIR/MAINTENANCE) để truyền cho deriveActivityStatus
+    // (FE cũng cần derived label - Q-08 mapping).
     const assetIdsQuery = this.prisma.assets.findMany({
       where,
       orderBy: { code: 'asc' },
@@ -127,7 +127,7 @@ export class AssetService {
         department: { select: { id: true, code: true, name: true } },
         location: { select: { id: true, code: true, name: true } },
         created_by_user: { select: { id: true, login_name: true, full_name: true } },
-        // FE hien thi danh sach phieu cong viec dang mo cua thiet bi.
+        // FE hiển thị danh sách phiếu công việc đang mở của thiết bị.
         work_orders: {
           where: { status: { in: ['NEW', 'IN_PROGRESS', 'PAUSED', 'WAITING_APPROVAL'] } },
           orderBy: { due_at: 'asc' },
@@ -339,7 +339,7 @@ export class AssetService {
     let activityStatus: ActivityStatus;
     let activeWoKinds: { maintenance: boolean; repair: boolean } | undefined;
     if (viewRow) {
-      // Lay tu view (M10 JOIN work_orders)
+      // Lấy từ view (M10 JOIN work_orders)
       const kinds = (viewRow.active_wo_kinds ?? '').split(',').filter(Boolean);
       activeWoKinds = {
         repair: kinds.includes('REPAIR'),
@@ -347,7 +347,7 @@ export class AssetService {
       };
       activityStatus = viewRow.activity_status as ActivityStatus;
     } else {
-      // Fallback M2 mode (chi manual_state)
+      // Fallback M2 mode (chỉ manual_state)
       activeWoKinds = undefined;
       activityStatus = deriveActivityStatus(manualState);
     }
@@ -394,7 +394,7 @@ export class AssetService {
       specifications: a.specifications ?? {},
       stateReason: a.state_reason ?? null,
       createdBy: this.toUserBrief(a.created_by_user),
-      // Phieu cong viec dang mo (FE asset detail).
+      // Phiếu công việc đang mở (FE asset detail).
       activeWorkOrders: (a.work_orders ?? []).map((w: AssetWorkOrderRow) => ({
         id: w.id,
         code: w.code,

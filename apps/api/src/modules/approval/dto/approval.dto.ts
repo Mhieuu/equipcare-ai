@@ -14,9 +14,9 @@ import { ApprovalEventType, type ApprovalStatus } from '@equipcare/shared';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto.js';
 
 /**
- * 1 dong y nghia xuat linh kien cho revision (Q-06).
+ * 1 đóng y nghia xuất lính kiện cho revision (Q-06).
  *
- * `quantity` > 0 va don gia mac dinh lay tu `parts.reference_price`.
+ * `quantity` > 0 và don giá mặc định lấy từ `parts.reference_price`.
  */
 export class ApprovalRevisionPartDto {
   @IsUUID()
@@ -56,8 +56,8 @@ export class CreateApprovalDto {
   otherEstimatedCost?: number;
 
   /**
-   * Linh kien xin cap trong revision (Q-06). Neu bo trong, service tu nap
-   * tu `work_order_parts` cua WO (so luong keo hoach).
+   * Lính kiện xin cấp trong revision (Q-06). Nếu bỏ trong, service từ nạp
+   * từ `work_order_parts` của WO (số lượng keo hoạch).
    */
   @IsOptional()
   @IsArray()
@@ -67,7 +67,7 @@ export class CreateApprovalDto {
 }
 
 /**
- * PATCH /approvals/:id/draft: chinh sua revision hien tai (DRAFT/INFO_REQUESTED/REJECTED).
+ * PATCH /approvals/:id/draft: chinh sửa revision hiện tại (DRAFT/INFO_REQUESTED/REJECTED).
  */
 export class UpdateDraftApprovalDto {
   @IsString()
@@ -83,7 +83,7 @@ export class UpdateDraftApprovalDto {
   @Min(0)
   otherEstimatedCost?: number;
 
-  /** Cap nhat danh sach linh kien xin cap (Q-06). */
+  /** Cấp nhất danh sách lính kiện xin cấp (Q-06). */
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })

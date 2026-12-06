@@ -20,7 +20,7 @@ import {
 } from '@equipcare/shared';
 
 /**
- * List query (Doc02 section 7 — pagination/filter/sort).
+ * List query (Đọc02 section 7 — pagination/filter/sort).
  *
  * Hỗ trợ cả `page`/`pageSize` và `limit`/`offset` để frontend cũ vẫn dùng được.
  */
@@ -82,11 +82,11 @@ export class ListWorkOrdersQueryDto {
 }
 
 /**
- * Create Work Order (Doc02 section FR-WO-01).
+ * Create Work Order (Đọc02 section FR-WO-01).
  *
- * Service xu ly:
- *  - partial unique incident_id (Doc04 DB-03)
- *  - department_id_snapshot (Doc04 section 5.4 / Q-05)
+ * Service xử ly:
+ *  - partial unique incident_id (Đọc04 DB-03)
+ *  - department_id_snapshot (Đọc04 section 5.4 / Q-05)
  *  - due_at default = now + sla_seconds priority
  */
 export class CreateWorkOrderDto {
@@ -121,19 +121,19 @@ export class CreateWorkOrderDto {
   @IsDateString()
   dueAt?: string;
 
-  /** Checklist mau (M5 chua dung UI; luu snapshot JSONB). */
+  /** Checklist mau (M5 chưa dùng UI; lưu snapshot JSONB). */
   @IsOptional()
   @IsArray()
   checklist?: unknown[];
 
-  /** Downtime start (neu da bi dung may). */
+  /** Downtime start (nếu da bị dùng may). */
   @IsOptional()
   @IsDateString()
   downtimeStart?: string;
 }
 
 /**
- * Transition (Doc02 section FR-WO-02).
+ * Transition (Đọc02 section FR-WO-02).
  */
 export class TransitionWorkOrderDto {
   @IsString()
@@ -201,13 +201,13 @@ export class AddNoteDto {
   @MaxLength(2000)
   note!: string;
 
-  /** Alias cua `note` — frontend doc response voi field `body`. */
+  /** Alias của `note` — frontend đọc response với field `body`. */
   @IsOptional()
   @IsString()
   @MaxLength(2000)
   body?: string;
 
-  /** Bat buoc neu noteType = PAUSE_START. */
+  /** Bật buoc nếu noteType = PAUSE_START. */
   @IsOptional()
   @IsString()
   @IsIn(Object.values(PauseReason))

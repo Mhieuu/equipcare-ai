@@ -200,7 +200,7 @@ export class IamController {
 
   // -------------------------------------------------------------------------
   // Reference data (departments / locations / asset-types) — migrated from
-  // OrganizationModule. Read-only, anyone authenticated can list.
+  // OrganizationModule. Read-only, anyone authenticated cần list.
   // -------------------------------------------------------------------------
 
   @Get('departments')

@@ -8,8 +8,8 @@ const SUPPORTED: ReportType[] = ['incidents', 'work-orders', 'cost-summary', 'as
 /**
  * ReportService - M9 (Doc05 §8 + plan section 12.2 M9).
  *
- * CSV export cho admin/manager (Doc05: CSV co permission check).
- * Output: text/csv (utf-8 + BOM de Excel mo dung tieng Viet).
+ * CSV export cho admin/manager (Doc05: CSV có permission check).
+ * Output: text/csv (utf-8 + BOM để Excel mở dùng tieng Viet).
  */
 @Injectable()
 export class ReportService {

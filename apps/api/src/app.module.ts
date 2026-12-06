@@ -12,6 +12,7 @@ import { SystemConfigModule } from './modules/config/config.module.js';
 import { AssetModule } from './modules/asset/asset.module.js';
 import { IncidentModule } from './modules/incident/incident.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
+import { KnowledgeModule } from './modules/knowledge/knowledge.module.js';
 import { WorkOrderModule } from './modules/work-order/work-order.module.js';
 import { CostEntryModule } from './modules/cost-entry/cost-entry.module.js';
 import { ApprovalModule } from './modules/approval/approval.module.js';
@@ -29,7 +30,7 @@ import { ApiThrottlerGuard } from './common/guards/api-throttler.guard.js';
  *
  * Wiring:
  * - ConfigModule: global, validate env qua Joi, fail-fast nếu thiếu secret.
- * - PrismaModule: global, cung cấp PrismaService cho mọi module con.
+ * - PrismaModule: global, cung cấp PrismaService cho mọi module còn.
  * - HttpExceptionFilter: global, map AppError + Prisma errors → ApiErrorBody chuẩn.
  * - HealthModule: /healthz, /healthz/live, /healthz/ready (ping DB).
  * - AuthModule: login / refresh / logout / change-password.
@@ -56,6 +57,7 @@ import { ApiThrottlerGuard } from './common/guards/api-throttler.guard.js';
     SystemConfigModule,
     AssetModule,
     IncidentModule,
+    KnowledgeModule,
     AiModule,
     WorkOrderModule,
     CostEntryModule,

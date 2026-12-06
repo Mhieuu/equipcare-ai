@@ -14,6 +14,7 @@ import {
   KeyRound,
   Boxes,
   FileText,
+  BookOpen,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { clsx } from 'clsx';
@@ -34,6 +35,12 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/assets', label: 'Thiết bị', icon: Boxes },
   { href: '/inventory/parts', label: 'Linh kiện', icon: Package },
   { href: '/maintenance/plans', label: 'Bảo trì', icon: Calendar },
+  {
+    href: '/knowledge',
+    label: 'Kho tri thức',
+    icon: BookOpen,
+    permission: 'knowledge:read',
+  },
   { href: '/reports', label: 'Báo cáo', icon: FileText, permission: 'report:export' },
   { href: '/iam/users', label: 'Người dùng', icon: Users, permission: 'iam:user:read' },
 ];

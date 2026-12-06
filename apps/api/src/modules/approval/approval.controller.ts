@@ -73,15 +73,15 @@ export class ApprovalController {
   }
 
   /**
-   * Universal action endpoint. Body.action quyet dinh target state.
+   * Universal action endpoint. Body.action quyết định target state.
    * Permission requirements (plan M6 §12.2):
    *   - SUBMITTED         -> APPROVAL_SUBMIT (proposer only)
    *   - APPROVED/REJECTED -> APPROVAL_DECIDE (approver, not proposer)
    *   - INFO_REQUESTED    -> APPROVAL_REQUEST_INFO (approver, not proposer)
    *   - CANCELLED         -> APPROVAL_CANCEL (proposer)
    *
-   * Service enforce per-action permission dua vao actor.permissions
-   * (fallback khi @Permissions cho phep nhieu action hon).
+   * Service enforce per-action permission dua vào actor.permissions
+   * (fallback khi @Permissions cho phép nhiều action hon).
    */
   @Patch(':id')
   @Permissions(

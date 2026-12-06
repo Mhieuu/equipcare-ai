@@ -15,7 +15,7 @@ interface DataTableProps<T> {
   columns: Column<T>[];
   rows: T[];
   loading?: boolean;
-  /** Thong bao loi khi API that bai (khong phai "khong co du lieu"). */
+  /** Thông báo loi khi API that bai (không phải "không có dữ liệu"). */
   error?: string | null;
   emptyText?: string;
   onRowClick?: (row: T) => void;

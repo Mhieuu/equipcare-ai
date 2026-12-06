@@ -28,15 +28,37 @@ export const envValidationSchema = Joi.object({
   ACCESS_TOKEN_TTL: Joi.number().integer().positive().default(900), // 15 phút
 
   // ---- AI ----
-  AI_PROVIDER: Joi.string().valid('mock', 'gemini').default('mock'),
+  AI_PROVIDER: Joi.string().valid('mock', 'gemini', 'mock-rag', 'gemini-rag').default('mock'),
   AI_REQUEST_TIMEOUT_MS: Joi.number().integer().positive().default(45000),
-  GEMINI_API_KEY: Joi.string().when('AI_PROVIDER', {
-    is: 'gemini',
-    then: Joi.string().min(1).required(),
-    otherwise: Joi.string().allow('').optional(),
-  }),
   GEMINI_MODEL: Joi.string().default('gemini-3.5-flash-lite'),
   AI_STORE_RESPONSES: Joi.boolean().default(false),
+
+  // ---- RAG / Embedding ----
+  // Provider sinh vector embedding cho kho trí thức (module knowledge).
+  // 'mock' → vector giả deterministic (dùng cho test/CI, không cần API key).
+  // 'gemini' → Gemini Embedding API, cần GEMINI_API_KEY.
+  EMBEDDING_PROVIDER: Joi.string().valid('mock', 'gemini').default('mock'),
+  EMBEDDING_MODEL: Joi.string().default('gemini-embedding-001'),
+  // Số chunk tối đa lấy khi truy vấn RAG.
+  RAG_TOP_K: Joi.number().integer().min(1).max(20).default(5),
+  // Ngưỡng similarity tối thiểu (0..1) — chunk dưới ngưỡng bị loại.
+  RAG_MIN_SCORE: Joi.number().min(0).max(1).default(0.15),
+
+  // GEMINI_API_KEY dùng chung cho LLM provider và embedding provider.
+  // Bắt buộc nếu bất kỳ provider nào là biến thể 'gemini'.
+  // Joi `when` chỉ nhận 1 ref → dùng custom rule để kiểm tra cả 2 biến.
+  GEMINI_API_KEY: Joi.string().optional().custom((value: string | undefined, helpers) => {
+    const aiProvider = helpers.state.ancestors[0]?.AI_PROVIDER;
+    const embeddingProvider = helpers.state.ancestors[0]?.EMBEDDING_PROVIDER;
+    const needsKey =
+      aiProvider === 'gemini' ||
+      aiProvider === 'gemini-rag' ||
+      embeddingProvider === 'gemini';
+    if (needsKey && !value?.trim()) {
+      return helpers.error('any.required');
+    }
+    return value;
+  }),
 
   // ---- Logging ----
   LOG_LEVEL: Joi.string()
@@ -62,4 +84,5 @@ export const envValidationSchema = Joi.object({
 
   // ---- Scheduler ----
   SCHEDULER_INTERVAL_MS: Joi.number().integer().positive().default(60000),
+  SCHEDULER_ENABLED: Joi.boolean().truthy('true').falsy('false').default(true),
 });
