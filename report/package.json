@@ -1,0 +1,13 @@
+{
+  "name": "equipcare-hptn-report",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Bo cong cu sinh quyen bao cao HPTN theo mau HuongDanTB_HPTN",
+  "scripts": {
+    "figures": "node report/tools/figures.js",
+    "build": "node report/tools/build.js",
+    "finalize": "powershell -ExecutionPolicy Bypass -File report/tools/update-fields.ps1 -Docx report/out/Bao-cao-HPTN-EquipCare-AI.docx -Pdf report/out/Bao-cao-HPTN-EquipCare-AI.pdf",
+    "all": "node report/tools/figures.js && node report/tools/build.js && powershell -ExecutionPolicy Bypass -File report/tools/update-fields.ps1 -Docx report/out/Bao-cao-HPTN-EquipCare-AI.docx -Pdf report/out/Bao-cao-HPTN-EquipCare-AI.pdf",
+    "preview": "node report/tools/pdfpreview.js report/out/Bao-cao-HPTN-EquipCare-AI.pdf"
+  }
+}

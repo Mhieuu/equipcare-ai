@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Times New Roman', serif; background: #fff; color: #1a1a1a; padding: 26px; }
+  .row { display: flex; gap: 16px; justify-content: center; align-items: flex-start; margin-bottom: 16px; }
+  .svc { border: 1.3pt solid #2c5f8a; border-radius: 4px; background: #fff; padding: 10px 14px; text-align: center; min-width: 165px; }
+  .svc b { display: block; color: #1f3b57; font-size: 13px; margin-bottom: 3px; }
+  .svc span { font-size: 11px; color: #555; line-height: 1.4; display: block; }
+  .svc.db { border-color: #2e7d5b; background: #f3fbf7; }
+  .svc.db b { color: #22694a; }
+  .svc.run { border-style: dashed; opacity: .95; }
+  .proxy { border: 1.6pt solid #7b3f9d; border-radius: 4px; background: #faf5fd; padding: 10px 18px; text-align: center; }
+  .proxy b { color: #6b2f8d; }
+  .proxy span { font-size: 11px; color: #555; }
+  .down { text-align: center; font-size: 17px; color: #1f3b57; margin: 6px 0; }
+  .note { border: 1pt dashed #999; border-radius: 3px; padding: 8px 12px; font-size: 11.5px; color: #444; background: #fafafa; }
+  .cap { font-size: 12px; color: #555; text-align: center; margin-top: 12px; font-style: italic; }
+</style></head><body>
+
+<div class="row">
+  <div class="proxy"><b>Reverse Proxy</b><br><span>Caddy / Nginx - HTTPS - chi cong 127.0.0.1 duoc publish ra host</span></div>
+</div>
+<div class="down">&#9660;</div>
+
+<div class="row">
+  <div class="svc"><b>web</b><span>Next.js 14<br>port 3000<br>healthcheck</span></div>
+  <div class="svc"><b>api</b><span>NestJS 10<br>port 3001<br>healthcheck</span></div>
+  <div class="svc db"><b>postgres</b><span>PostgreSQL 16<br>khong publish port<br>volume pg_data</span></div>
+</div>
+
+<div class="down">&#9660;</div>
+
+<div class="row">
+  <div class="svc run"><b>migrate</b><span>prisma migrate deploy<br>chay 1 lan - exit 0</span></div>
+  <div class="svc run"><b>seed</b><span>pnpm db:seed<br>chay 1 lan - exit 0</span></div>
+</div>
+
+<div class="note" style="margin-top:6px;">
+  <b>Co che runtime config:</b> Next.js inline bien <span class="mono" style="font-family:Consolas,monospace">NEXT_PUBLIC_*</span> vao JS bundle luc build.
+  Route handler <span style="font-family:Consolas,monospace">GET /api/runtime-config</span> doc <span style="font-family:Consolas,monospace">process.env</span> luc runtime - doi domain chi can restart container, khong can rebuild image.
+</div>
+
+<div class="note" style="margin-top:8px;">
+  <b>Fail-fast:</b> bien bat buoc dung cu phap <span style="font-family:Consolas,monospace">:?</span> - deploy thieu bien se bao loi ro rang ngay khi khoi dong, thay vi chay duoc roi moi hong.
+</div>
+
+<div class="cap">Hinh 5.2 - Kien trich trien khai production tren VPS</div>
+</body></html>

@@ -36,9 +36,16 @@ yarn-error.log*
 dist/
 build/
 .next/
-out/
 coverage/
 *.tsbuildinfo
+
+# ---- Quyen bao cao HPTN ----
+# Ket qua .docx/.pdf la thanh pham ban giao → KHONG ignore.
+# Cac file tam sinh khi render (preview-*.pdf, _shot.png, build/) van bi ignore.
+report/out/preview/
+report/tools/_shot.png
+report/tools/preview-*.pdf
+report/tools/build/
 
 # ---- Env / secrets ----
 .env

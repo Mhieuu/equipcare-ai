@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Times New Roman', serif; background: #fff; color: #1a1a1a; padding: 26px; }
+  .grp { border: 1.4pt solid #1f3b57; border-radius: 4px; padding: 12px 14px; position: relative; background: #fbfdff; margin-bottom: 20px; }
+  .grp > .lbl { position: absolute; top: -11px; left: 14px; background: #fff; padding: 0 6px; font-size: 12.5px; font-weight: bold; color: #1f3b57; }
+  .tbls { display: flex; gap: 16px; flex-wrap: wrap; }
+  .tbl { border: 1pt solid #2c5f8a; border-radius: 3px; background: #fff; padding: 5px 9px; font-size: 11.5px; }
+  .tbl b { color: #1f3b57; display: block; margin-bottom: 2px; }
+  .tbl span { color: #666; font-size: 10.5px; }
+  .cols { display: flex; gap: 18px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 9px; }
+  .link { text-align: center; font-size: 13px; color: #1f3b57; margin: 4px 0; }
+  .cap { font-size: 12px; color: #555; text-align: center; margin-top: 10px; font-style: italic; }
+</style></head><body>
+
+<div class="grp">
+  <div class="lbl">Nhom Identity - To chuc - Quyen han</div>
+  <div class="cols">
+    <div class="col">
+      <div class="tbl"><b>departments</b><span>don vi to chuc</span></div>
+      <div class="tbl"><b>users</b><span>login_name UK, auth_version</span></div>
+      <div class="tbl"><b>user_roles</b><span>user + role + access_scope</span></div>
+      <div class="tbl"><b>access_scopes</b><span>GLOBAL / DEPT / LOCATION / ASSET / INCIDENT</span></div>
+    </div>
+    <div class="col">
+      <div class="link">&#8596;</div>
+      <div class="tbl"><b>roles</b><span>5 vai tro</span></div>
+      <div class="tbl"><b>role_permissions</b><span>ma tran vai tro - quyen</span></div>
+      <div class="tbl"><b>permissions</b><span>49 ma quyen</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="grp">
+  <div class="lbl">Nhom Tai san - Su co - Cong viec</div>
+  <div class="cols">
+    <div class="col">
+      <div class="tbl"><b>assets</b><span>qr_key UK, manual_state, row_version</span></div>
+      <div class="tbl"><b>asset_types</b><span>dan muc thiet bi</span></div>
+      <div class="tbl"><b>locations</b><span>vi tri lap dat</span></div>
+    </div>
+    <div class="col">
+      <div class="link">&#8596;</div>
+      <div class="tbl"><b>incidents</b><span>19 cot, status machine</span></div>
+      <div class="tbl"><b>incident_messages</b><span>trao doi thong tin</span></div>
+    </div>
+    <div class="col">
+      <div class="link">&#8596;</div>
+      <div class="tbl"><b>work_orders</b><span>30 cot, assignee, due_at</span></div>
+      <div class="tbl"><b>work_order_notes</b><span>ghi chu - pause / resume</span></div>
+      <div class="tbl"><b>work_order_parts</b><span>phu tung da cap</span></div>
+    </div>
+    <div class="col">
+      <div class="link">&#8596;</div>
+      <div class="tbl"><b>cost_entries</b><span>chi phi ghi nhan</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="grp">
+  <div class="lbl">Nhom Phe duyet - Kho - Bao tri</div>
+  <div class="cols">
+    <div class="col">
+      <div class="tbl"><b>approvals</b><span>de xuat mua phu tung</span></div>
+      <div class="tbl"><b>approval_revisions</b><span>chuoi revision</span></div>
+      <div class="tbl"><b>approval_events</b><span>lich su quyet dinh</span></div>
+      <div class="tbl"><b>approval_revision_parts</b><span>chi tiet phu tung theo revision</span></div>
+    </div>
+    <div class="col">
+      <div class="link">&#8596;</div>
+      <div class="tbl"><b>parts</b><span>on_hand, minimum_stock</span></div>
+      <div class="tbl"><b>stock_transactions</b><span>operation_key UNIQUE</span></div>
+    </div>
+    <div class="col">
+      <div class="link">&#8596;</div>
+      <div class="tbl"><b>maintenance_plans</b><span>ke hoach dinh ky</span></div>
+      <div class="tbl"><b>maintenance_occurrences</b><span>lan bao tri</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="grp">
+  <div class="lbl">Ngom He thong - AI - Audit</div>
+  <div class="cols">
+    <div class="col">
+      <div class="tbl"><b>audit_logs</b><span>actor, action, old / new value</span></div>
+      <div class="tbl"><b>ai_requests</b><span>17 cot, trang thai xu ly</span></div>
+    </div>
+    <div class="col">
+      <div class="tbl"><b>system_settings</b><span>SLA, nguong, AI config</span></div>
+      <div class="tbl"><b>notifications</b><span>thong bao trong DB</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="cap">Hinh 4.1 - So do quan he du lieu cua he thong (30 bang)</div>
+</body></html>

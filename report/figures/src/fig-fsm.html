@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Times New Roman', serif; background: #fff; color: #1a1a1a; padding: 26px; }
+  .panel { border: 1.4pt solid #1f3b57; border-radius: 4px; padding: 14px 16px; margin-bottom: 16px; position: relative; }
+  .panel > .lbl { position: absolute; top: -11px; left: 14px; background: #fff; padding: 0 6px; font-size: 13px; font-weight: bold; color: #1f3b57; }
+  .fsm { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .fsm-row { display: flex; align-items: center; gap: 8px; }
+  .state { border: 1.3pt solid #2c5f8a; border-radius: 3px; padding: 5px 11px; font-size: 12px; background: #fff; white-space: nowrap; text-align: center; }
+  .state.start { border-color: #2e7d5b; background: #f3fbf7; }
+  .state.end { border-color: #7b3f9d; background: #faf5fd; }
+  .state.bad { border-color: #a33; background: #fdf5f5; }
+  .lab { font-size: 10.5px; color: #444; white-space: nowrap; }
+  .edge { color: #1f3b57; font-size: 15px; }
+  .cap { font-size: 12px; color: #555; text-align: center; margin-top: 10px; font-style: italic; }
+</style></head><body>
+
+<div class="panel">
+  <div class="lbl">a) Incident - vu doi su co</div>
+  <div class="fsm">
+    <div class="fsm-row"><div class="state start">NEW</div><div class="edge">&#8594;</div><div class="lab">Manager phan loai</div></div>
+    <div class="fsm-row"><div class="state">TRIAGED</div><div class="edge">&#8594;</div><div class="lab">tao Work Order</div></div>
+    <div class="fsm-row"><div class="state">WO_CREATED</div><div class="edge">&#8594;</div><div class="lab">KTV xu ly xong</div></div>
+    <div class="fsm-row"><div class="state">RESOLVED</div><div class="edge">&#8594;</div><div class="lab">Manager dong</div></div>
+    <div class="fsm-row"><div class="state end">CLOSED</div></div>
+    <div class="fsm-row"><div class="state bad">CANCELLED</div><div class="lab">- tu moi trang thai, Manager thuc hien</div></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="lbl">b) Work Order - vu doi cong viec</div>
+  <div class="fsm">
+    <div class="fsm-row"><div class="state start">NEW</div><div class="edge">&#8594;</div><div class="lab">gan KTV</div><div class="edge">&#8594;</div><div class="state">ASSIGNED</div></div>
+    <div class="fsm-row"><div class="state">IN_PROGRESS</div><div class="lab">pause / resume ghi vao status history</div></div>
+    <div class="fsm-row"><div class="state">WAITING_APPROVAL</div><div class="lab">cho duyet linh kien</div><div class="edge">&#8594;</div><div class="state">IN_PROGRESS</div></div>
+    <div class="fsm-row"><div class="state end">COMPLETED</div><div class="lab">ghi nhan nguyen nhan - ket qua</div></div>
+    <div class="fsm-row"><div class="state bad">CANCELLED</div><div class="lab">truoc COMPLETED</div></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="lbl">c) Approval - vu doi phe duyet</div>
+  <div class="fsm">
+    <div class="fsm-row"><div class="state start">DRAFT</div><div class="edge">&#8594;</div><div class="lab">gui duyet</div><div class="edge">&#8594;</div><div class="state">SUBMITTED</div></div>
+    <div class="fsm-row"><div class="state">INFO_REQUESTED</div><div class="lab">yeu cau bo sung thong tin</div><div class="edge">&#8594;</div><div class="state">SUBMITTED</div></div>
+    <div class="fsm-row"><div class="state end">APPROVED</div><div class="lab">duyet</div></div>
+    <div class="fsm-row"><div class="state bad">REJECTED</div><div class="lab">tu choi - co the tao revision moi</div></div>
+    <div class="fsm-row"><div class="state bad">CANCELLED</div></div>
+  </div>
+</div>
+
+<div class="cap">Hinh 3.3 - Dia do chuyen trang thai cua ba thuc the chinh</div>
+</body></html>

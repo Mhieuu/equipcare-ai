@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Times New Roman', serif; background: #fff; color: #1a1a1a; padding: 26px; }
+  .sys { border: 1.6pt solid #1f3b57; border-radius: 4px; padding: 16px; position: relative; background: #fbfdff; }
+  .sys > .lbl { position: absolute; top: -11px; left: 16px; background: #fff; padding: 0 6px; font-size: 13px; font-weight: bold; color: #1f3b57; }
+  .actors { display: flex; gap: 16px; justify-content: center; margin-bottom: 14px; }
+  .actor { border: 1.2pt solid #7b3f9d; border-radius: 3px; background: #faf5fd; padding: 7px 12px; font-size: 12.5px; text-align: center; }
+  .actor b { color: #6b2f8d; }
+  .uc { border: 1pt solid #7b3f9d; border-radius: 3px; background: #fff; padding: 6px 14px; font-size: 12px; text-align: center; min-width: 190px; }
+  .ucrow { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; }
+  .who { font-size: 11px; color: #444; width: 108px; text-align: right; }
+  .ucgroup { display: flex; flex-direction: column; gap: 9px; }
+  .cap { font-size: 12px; color: #555; text-align: center; margin-top: 12px; font-style: italic; }
+</style></head><body>
+
+<div class="actors">
+  <div class="actor"><b>ADMIN</b><br>Quan tri he thong</div>
+  <div class="actor"><b>MANAGER</b><br>Quan ly - phe duyet</div>
+  <div class="actor"><b>TECHNICIAN</b><br>Ky thuat vien</div>
+  <div class="actor"><b>USER</b><br>Nguoi bao cao su co</div>
+</div>
+
+<div class="sys">
+  <div class="lbl">He thong EquipCare AI</div>
+
+  <div style="border:1pt dashed #bbb; border-radius:3px; padding:12px; margin-bottom:12px;">
+    <div style="font-size:12.5px; font-weight:bold; color:#1f3b57; text-align:center; margin-bottom:9px;">Quan ly tai san</div>
+    <div class="ucrow"><div class="who">ADMIN</div><div class="uc">Quan ly danh muc thiet bi</div></div>
+    <div class="ucrow"><div class="who">USER</div><div class="uc">Xem thiet bi (chi doc)</div></div>
+    <div class="ucrow"><div class="who">ADMIN</div><div class="uc">Sinh va in ma QR</div></div>
+  </div>
+
+  <div style="border:1pt dashed #bbb; border-radius:3px; padding:12px; margin-bottom:12px;">
+    <div style="font-size:12.5px; font-weight:bold; color:#1f3b57; text-align:center; margin-bottom:9px;">Xu ly su co</div>
+    <div class="ucrow"><div class="who">USER</div><div class="uc">Bao cao su co moi</div></div>
+    <div class="ucrow"><div class="who">MANAGER</div><div class="uc">Phan loai va gan muc do uu tien</div></div>
+    <div class="ucrow"><div class="who">MANAGER</div><div class="uc">Yeu cau bo sung thong tin</div></div>
+    <div class="ucrow"><div class="who">TECHNICIAN</div><div class="uc">Trao doi tin nhan trong su co</div></div>
+    <div class="ucrow"><div class="who">AI</div><div class="uc">De xuat muc do uu tien</div></div>
+  </div>
+
+  <div style="border:1pt dashed #bbb; border-radius:3px; padding:12px; margin-bottom:12px;">
+    <div style="font-size:12.5px; font-weight:bold; color:#1f3b57; text-align:center; margin-bottom:9px;">Quan ly cong viec</div>
+    <div class="ucrow"><div class="who">MANAGER</div><div class="uc">Tao va gan Work Order</div></div>
+    <div class="ucrow"><div class="who">TECHNICIAN</div><div class="uc">Thuc hien - tam dung - hoan thanh</div></div>
+    <div class="ucrow"><div class="who">TECHNICIAN</div><div class="uc">Ghi nhan chi phi nhan cong</div></div>
+    <div class="ucrow"><div class="who">MANAGER</div><div class="uc">Theo doi SLA - WO qua han</div></div>
+  </div>
+
+  <div style="border:1pt dashed #bbb; border-radius:3px; padding:12px; margin-bottom:12px;">
+    <div style="font-size:12.5px; font-weight:bold; color:#1f3b57; text-align:center; margin-bottom:9px;">Phe duyet va kho</div>
+    <div class="ucrow"><div class="who">TECHNICIAN</div><div class="uc">De xuat mua phu tung</div></div>
+    <div class="ucrow"><div class="who">MANAGER</div><div class="uc">Phe duyet - tu choi</div></div>
+    <div class="ucrow"><div class="who">TECHNICIAN</div><div class="uc">Xuat kho - tra lai</div></div>
+    <div class="ucrow"><div class="who">MANAGER</div><div class="uc">Nhap kho - chuyen kho</div></div>
+  </div>
+
+  <div style="border:1pt dashed #bbb; border-radius:3px; padding:12px;">
+    <div style="font-size:12.5px; font-weight:bold; color:#1f3b57; text-align:center; margin-bottom:9px;">Bao tri dinh ky - Bao cao</div>
+    <div class="ucrow"><div class="who">MANAGER</div><div class="uc">Quan ly ke hoach bao tri</div></div>
+    <div class="ucrow"><div class="who">SYSTEM</div><div class="uc">Tu sinh ky bao tri va Work Order</div></div>
+    <div class="ucrow"><div class="who">MANAGER</div><div class="uc">Xuat bao cao CSV</div></div>
+    <div class="ucrow"><div class="who">ALL</div><div class="uc">Xem dashboard KPI</div></div>
+  </div>
+</div>
+
+<div class="cap">Hinh 3.2 - So do use case theo vai tro nguoi dung</div>
+</body></html>
