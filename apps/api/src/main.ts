@@ -54,23 +54,43 @@ async function bootstrap(): Promise<void> {
         .filter(Boolean)
     : ['http://localhost:3000', 'http://127.0.0.1:3000'];
 
-  const allowVercelPreview = config.get<string>('CORS_ALLOW_VERCEL_PREVIEW') === 'true';
+  /**
+   * `CORS_ALLOW_VERCEL_PREVIEW` được Joi validate thành **boolean** (`true`),
+   * không phải string — nên phải so sánh với boolean, nếu không sẽ luôn false.
+   * Vẫn chấp nhận string 'true' để tương thích khi biến được set trực tiếp
+   * ngoài Joi (vd: chạy script với env thủ công).
+   */
+  const allowVercelPreviewRaw = config.get<string | boolean>('CORS_ALLOW_VERCEL_PREVIEW');
+  const allowVercelPreview =
+    allowVercelPreviewRaw === true ||
+    (typeof allowVercelPreviewRaw === 'string' && allowVercelPreviewRaw.toLowerCase() === 'true');
+
+  /**
+   * `origin` của `enableCors` chỉ nhận `string | string[] | RegExp | boolean`.
+   *
+   * ⚠️ KHÔNG truyền function: NestJS 10 sẽ bỏ qua function → không set header
+   * `Access-Control-Allow-Origin` → trình duyệt chặn mọi request cross-origin
+   * (lỗi "CORS policy: No 'Access-Control-Allow-Origin' header").
+   *
+   * Vì vậy ta gộp allowlist thành MỘT RegExp duy nhất — regex khớp nếu origin
+   * nằm trong danh sách cố định HOẶC khớp pattern `*.vercel.app`.
+   */
+  const originPatterns = allowedOrigins.map((origin) =>
+    // Escape ký tự regex để origin nhập tay không vỡ regex.
+    origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+  );
+
+  if (allowVercelPreview) {
+    // Chỉ subdomain `*.vercel.app` — không cho phép chính domain `vercel.app`
+    // và không chạm vào các domain khác.
+    //
+    // ⚠️ Phải kèm scheme `https://` — `Access-Control-Allow-Origin` so khớp
+    // TOÀN BỘ giá trị header `Origin` (gồm scheme), không chỉ host.
+    originPatterns.push('https://[a-z0-9-]+\\.vercel\\.app');
+  }
 
   app.enableCors({
-    /**
-     * Hàm kiểm tra origin thay vì mảng tĩnh — cần thiết cho wildcard
-     * `*.vercel.app` mà không nới lỏng bảo mật cho các domain khác.
-     */
-    origin: (origin, callback) => {
-      // Request không có Origin (curl, server-to-server, health check) → cho qua.
-      if (!origin) return callback(null, true);
-
-      const allowed =
-        allowedOrigins.includes(origin) ||
-        (allowVercelPreview && /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin));
-
-      callback(null, allowed);
-    },
+    origin: new RegExp(`^(${originPatterns.join('|')})$`, 'i'),
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
