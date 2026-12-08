@@ -102,7 +102,11 @@ export default function NewWorkOrderPage() {
       </button>
       <h1 className="text-2xl font-bold">Tạo phiếu công việc</h1>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="card p-5 space-y-4">
+      {/*
+        `method="post"` — không khai báo thì HTML mặc định là GET, khiến dữ
+        liệu form (mô tả sự cố, thiết bị…) nằm trên URL nếu JS chưa hydrate.
+      */}
+      <form method="post" onSubmit={handleSubmit(onSubmit)} className="card p-5 space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="label" htmlFor="kind">

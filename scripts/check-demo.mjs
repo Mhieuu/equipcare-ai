@@ -17,6 +17,12 @@ import path from 'node:path';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+/**
+ * Origin web trên Vercel — dùng để kiểm tra CORS cho phép đúng domain demo.
+ * Có thể ghi đè bằng biến môi trường `VERCEL_WEB_URL`.
+ */
+const WEB_ORIGIN = process.env.VERCEL_WEB_URL ?? 'https://equipcare-ai.vercel.app';
+
 /** Đọc URL tunnel từ file log của cloudflared. */
 function readTunnelUrl() {
   const logPath = path.join(rootDir, 'tunnel.err');
@@ -62,7 +68,7 @@ async function main() {
     try {
       const res = await fetch(`${tunnelUrl}/auth/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: 'https://equipcare-demo.vercel.app' },
+        headers: { 'Content-Type': 'application/json', Origin: WEB_ORIGIN },
         body: JSON.stringify({ loginName: 'admin.bootstrap', password: 'ChangeMe@2026' }),
         signal: AbortSignal.timeout(20000),
       });
@@ -81,7 +87,7 @@ async function main() {
 
     // 4. CORS
     for (const [label, origin, shouldPass] of [
-      ['CORS cho phép *.vercel.app', 'https://equipcare-demo.vercel.app', true],
+      ['CORS cho phép *.vercel.app', WEB_ORIGIN, true],
       ['CORS chặn domain lạ', 'https://evil-site.com', false],
     ]) {
       try {

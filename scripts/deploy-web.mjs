@@ -31,22 +31,22 @@ const API_URL = process.env.DEMO_API_URL ?? '';
 /**
  * Cấu hình deploy.
  *
- * `--cwd apps/web`: Vercel coi `apps/web` là gốc project (Root Directory).
- * `--include-files`: khai báo thêm file nằm ngoài root directory cần đưa vào
- * build context — `packages/shared` là workspace package mà web import. Không
- * có flag này, Next.js sẽ không tìm thấy `@equipcare/shared` lúc build.
+ * ⚠️ Không dùng `--include-files` (đã bị bỏ ở Vercel CLI 68+).
+ *
+ * ⚠️ Không dùng `--cwd apps/web`:
+ *   Project đã được set Root Directory = `apps/web` trong Vercel settings.
+ *   Khi đó Vercel tự cắt context đúng thư mục đó; truyền `--cwd` thêm lần
+ *   nữa sẽ bị nhân đôi thành `apps/web/apps/web` → lỗi "path does not exist".
+ *
+ * ⚠️ Chạy từ **GIT ROOT** (không phải apps/web):
+ *   Vercel cần lockfile + workspace config (`pnpm-workspace.yaml`) ở gốc để
+ *   cài dependency và build được package `@equipcare/shared`.
+ *
+ * Cách dùng:
+ *   pnpm dlx vercel login          # một lần
+ *   node scripts/deploy-web.mjs    # deploy + in ra URL
  */
-const DEPLOY_ARGS = [
-  '--cwd',
-  webDir,
-  '--prod',
-  '--yes',
-  '--archive=tgz',
-  '--include-files',
-  'packages/shared/**',
-  '--install',
-  'pnpm install --frozen-lockfile',
-];
+const DEPLOY_ARGS = ['--prod', '--yes', '--archive=tgz'];
 
 function run(cmd, args, env = {}) {
   return new Promise((resolve, reject) => {
@@ -80,12 +80,14 @@ async function main() {
   console.log('=== Bước tiếp theo ===');
   console.log('1. Lấy URL Vercel từ output trên (dạng https://<project>.vercel.app)');
   console.log('2. Set biến môi trường trên Vercel:');
-  console.log('   pnpm dlx vercel env add API_URL production');
-  console.log('   → nhập giá trị: ' + (API_URL || '<api-url>'));
+  console.log('   pnpm dlx vercel env add API_URL production --value "<api-url>"');
+  console.log('   → giá trị: ' + (API_URL || '<api-url>'));
   console.log('3. Cập nhật APP_URL trong .env.demo.local rồi restart API (cho CORS):');
-  console.log('   APP_URL=https://<project>.vercel.app');
+  console.log('   APP_URL=https://equipcare-ai.vercel.app');
   console.log('4. Deploy lại để API_URL có hiệu lực trong build:');
   console.log('   node scripts/deploy-web.mjs');
+  console.log('5. Kiểm tra sức khoẻ toàn bộ stack:');
+  console.log('   node scripts/check-demo.mjs');
 }
 
 main().catch((err) => {

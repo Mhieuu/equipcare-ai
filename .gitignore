@@ -94,6 +94,8 @@ test-results/*.log
 test-results/*.csv
 test-results/tokens.json
 test-results/node_modules/
+# Artifact Playwright trong apps/web (tự sinh khi chạy e2e)
+apps/web/test-results/
 playwright-report/
 playwright/.cache/
 
@@ -103,3 +105,9 @@ playwright/.cache/
 apps/api/cookies.txt
 tsconfig.tsbuildinfo
 *.tsbuildinfo
+.vercel
+.env*
+
+# ---- Ảnh chụp màn hình demo (sinh ra khi chụp bằng chứng) ----
+.shots/
+screenshots-vercel/

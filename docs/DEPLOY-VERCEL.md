@@ -1,5 +1,7 @@
 # Hướng dẫn deploy demo EquipCare AI lên Vercel
 
+> **URL demo hiện tại: https://equipcare-ai.vercel.app**
+>
 > Kiến trúc demo: **web (Next.js) trên Vercel** + **API (NestJS) chạy trên máy local**
 > được expose ra Internet qua **Cloudflare Tunnel**.
 >
@@ -8,10 +10,31 @@
 
 ---
 
+## 0. Thông tin Vercel đã thiết lập
+
+| Mục | Giá trị |
+|---|---|
+| Project | `equipcare-ai` (scope `hvuminh998-9385s-projects`) |
+| Production URL | `https://equipcare-ai.vercel.app` |
+| Root Directory | `apps/web` |
+| Node.js | `22.x` (khớp `.nvmrc`) |
+| Framework | Next.js |
+| Install | `pnpm install --frozen-lockfile` |
+| Build | `pnpm --filter @equipcare/shared build && pnpm --filter @equipcare/web build` |
+| Env (production) | `API_URL` → URL Cloudflare Tunnel |
+
+> ⚠️ Vercel CLI 68+ **không còn** flag `--include-files`. Khi deploy, chạy từ **git root**
+> và **không** thêm `--cwd` (Vercel tự đọc Root Directory trong project settings):
+> ```powershell
+> pnpm dlx vercel deploy --prod --yes
+> ```
+
+---
+
 ## 1. Kiến trúc
 
 ```
-Trình duyệt (https://<project>.vercel.app)
+Trình duyệt (https://equipcare-ai.vercel.app)
         │
         │  fetch('/api/runtime-config')  → lấy API_URL
         │  fetch('https://<tunnel>.trycloudflare.com/...')
@@ -82,11 +105,16 @@ pnpm dlx vercel login
 ### Bước 3.4 — Deploy web
 
 ```powershell
-$env:DEMO_API_URL = "https://<random>.trycloudflare.com"
+# Chạy từ GIT ROOT, KHÔNG thêm --cwd (Root Directory đã set trong project settings)
+pnpm dlx vercel deploy --prod --yes
+```
+
+Hoặc dùng script (tự set `--cwd`/`--archive` cho đúng):
+```powershell
 node scripts/deploy-web.mjs
 ```
 
-Script chạy `vercel deploy --prod --yes` với:
+Vercel sẽ tự dùng các setting đã lưu trong project:
 - Root Directory: `apps/web`
 - Install: `pnpm install --frozen-lockfile`
 - Build: `pnpm --filter @equipcare/shared build && pnpm --filter @equipcare/web build`
@@ -94,19 +122,22 @@ Script chạy `vercel deploy --prod --yes` với:
 ### Bước 3.5 — Set env `API_URL` trên Vercel
 
 ```powershell
-pnpm dlx vercel env add API_URL production
-# nhập: https://<random>.trycloudflare.com
+pnpm dlx vercel env add API_URL production --value "https://<random>.trycloudflare.com"
 ```
 
 `API_URL` là biến **server-side** (không có prefix `NEXT_PUBLIC_`) — route handler
 `/api/runtime-config` đọc lúc runtime nên đổi URL không cần build lại.
+
+> 💡 Script tự động hóa phần này: `scripts/vercel-project-settings.mjs` set
+> Root Directory + Node version qua Vercel API (CLI không có lệnh set trực tiếp),
+> `scripts/vercel-rename-project.mjs` đổi tên project/URL.
 
 ### Bước 3.6 — Set `APP_URL` cho CORS rồi restart API
 
 Sửa `.env.demo.local`:
 
 ```env
-APP_URL=https://<project>.vercel.app
+APP_URL=https://equipcare-ai.vercel.app
 ```
 
 Restart API (`Ctrl+C` → chạy lại `node scripts/start-demo-api.mjs`).
@@ -126,8 +157,8 @@ node scripts/deploy-web.mjs
 
 | Kiểm tra | URL / lệnh |
 |---|---|
-| Web sống | `https://<project>.vercel.app/login` |
-| Runtime config trả URL API | `https://<project>.vercel.app/api/runtime-config` |
+| Web sống | `https://equipcare-ai.vercel.app/login` |
+| Runtime config trả URL API | `https://equipcare-ai.vercel.app/api/runtime-config` |
 | API qua tunnel | `https://<random>.trycloudflare.com/healthz` → `{"status":"ok","db":true}` |
 | **Kiểm tra tự động toàn bộ** | `node scripts/check-demo.mjs` → 5/5 PASS |
 

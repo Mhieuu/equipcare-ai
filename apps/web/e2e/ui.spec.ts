@@ -252,6 +252,40 @@ test.describe('Trang đăng nhập', () => {
     errors.assertClean();
   });
 
+  test('form đăng nhập dùng method POST — không lộ mật khẩu trên URL', async ({
+    page,
+  }) => {
+    /**
+     * Chống hồi quy bảo mật.
+     *
+     * Nếu `<form>` không khai báo `method`, HTML mặc định là GET. Khi JS
+     * chưa kịp hydrate (lần tải đầu, mạng chậm, JS bị chặn), trình duyệt
+     * submit form native → `?loginName=...&password=...` lên URL → mật khẩu
+     * nằm trong access log của server, lịch sử trình duyệt và header Referer.
+     */
+    await page.goto('/login');
+
+    const method = await page.locator('form').first().getAttribute('method');
+    expect(method, 'Form đăng nhập phải dùng method POST').toBe('post');
+
+    // Kiểm chứng thực tế: submit form khi chặn JS → URL không được chứa mật khẩu.
+    await page.route('**/api/**', (route) => route.abort());
+    await page.addInitScript(() => {
+      // Vô hiệu hoá hydration React để ép trình duyệt submit form native.
+      Object.defineProperty(window, '__NEXT_DATA__', { value: undefined });
+    });
+
+    await page.goto('/login');
+    await page.getByPlaceholder('Nhập tên đăng nhập').fill('admin.bootstrap');
+    await page.getByLabel('Mật khẩu').fill('ChangeMe@2026');
+    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+    await page.waitForTimeout(3000);
+
+    const url = page.url();
+    expect(url, `Mật khẩu bị lộ trên URL: ${url}`).not.toContain('ChangeMe');
+    expect(url, `Mật khẩu bị lộ trên URL: ${url}`).not.toContain('password=');
+  });
+
   test('đăng nhập sai hiển thị thông báo lỗi, không crash', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/login');

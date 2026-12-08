@@ -110,7 +110,20 @@ export default function LoginPage() {
 
         <div className="card p-6">
           <h2 className="text-lg font-semibold mb-4">Đăng nhập</h2>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          {/*
+            `method="post"` là BẮT BUỘC về mặt bảo mật.
+
+            Không khai báo `method`, HTML mặc định là GET → nếu JavaScript
+            chưa kịp hydrate (lần tải đầu trên Vercel, mạng chậm, JS bị
+            chặn), trình duyệt sẽ submit form theo kiểu native GET và gửi
+            `?loginName=...&password=...` lên URL. Mật khẩu khi đó nằm trong
+            access log của server, lịch sử trình duyệt và header Referer.
+
+            `method="post"` khiến form native gửi body, không lộ mật khẩu
+            trên URL. `apiPost` trong `onSubmit` vẫn chạy bình thường khi
+            hydration đã hoàn tất.
+          */}
+          <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
               <label className="label" htmlFor="loginName">
                 Tên đăng nhập

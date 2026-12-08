@@ -69,7 +69,11 @@ function ChangePasswordInner() {
         </div>
 
         <div className="card p-6">
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          {/*
+            `method="post"` — không khai báo thì HTML mặc định là GET, khiến
+            MẬT KHẨU mới nằm trên URL nếu JS chưa hydrate.
+          */}
+          <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
               <label className="label" htmlFor="currentPassword">
                 Mật khẩu hiện tại *

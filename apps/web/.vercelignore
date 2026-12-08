@@ -1,0 +1,59 @@
+# =============================================================================
+# File KHÔNG gửi lên Vercel khi deploy web.
+#
+# Vercel tự động bỏ qua `.gitignore`, nhưng các file local sinh ra (log, ảnh
+# chụp, artifact test) có thể lọt vào build context → tăng thời gian upload
+# và vô tình đẩy dữ liệu nhạy cảm lên public.
+# =============================================================================
+
+# ---- Logs & output runtime ----
+*.log
+*.out
+*.err
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---- Artifacts build (Vercel tự build lại) ----
+.next/
+out/
+build/
+dist/
+coverage/
+*.tsbuildinfo
+
+# ---- Test artifacts ----
+test-results/
+playwright-report/
+playwright/.cache/
+blob-report/
+.playwright/
+
+# ---- Secrets & cấu hình local ----
+.env
+.env.*
+!.env.example
+!.env.production.example
+*.pem
+*.key
+
+# ---- Tài liệu không cần cho runtime ----
+*.md
+!README.md
+docs/
+report/
+
+# ---- Editor / OS ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ---- Docker (deploy Vercel không dùng) ----
+Dockerfile
+.dockerignore
+
+# ---- Test source (chỉ chạy ở local/CI) ----
+e2e/
+playwright.config.ts
