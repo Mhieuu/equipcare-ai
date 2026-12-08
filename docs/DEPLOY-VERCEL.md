@@ -129,7 +129,17 @@ node scripts/deploy-web.mjs
 | Web sống | `https://<project>.vercel.app/login` |
 | Runtime config trả URL API | `https://<project>.vercel.app/api/runtime-config` |
 | API qua tunnel | `https://<random>.trycloudflare.com/healthz` → `{"status":"ok","db":true}` |
-| Đăng nhập được | mở web → đăng nhập → vào Dashboard |
+| **Kiểm tra tự động toàn bộ** | `node scripts/check-demo.mjs` → 5/5 PASS |
+
+### Script `check-demo.mjs` kiểm tra gì
+
+1. API local còn sống (`localhost:3001/healthz`)
+2. API truy cập được qua tunnel
+3. Cookie cross-origin có đủ `SameSite=None; Secure; HttpOnly`
+4. CORS **cho phép** origin `*.vercel.app`
+5. CORS **chặn** domain lạ (kiểm tra chống nới lỏng bảo mật)
+
+Chạy script này **trước khi trình bày** — nếu có 1 check FAIL thì demo sẽ lỗi.
 
 ---
 

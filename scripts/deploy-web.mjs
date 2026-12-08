@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Script deploy web lên Vercel — tự động hoá phần "dễ sai".
+ * Deploy web lên Vercel — tự động hoá phần "dễ sai".
  *
  * Vì sao cần script:
  *   - Vercel deploy từ monorepo pnpm: phải chỉ định đúng Root Directory,
@@ -9,6 +9,9 @@
  *     `@equipcare/shared` lúc build.
  *   - Biến môi trường phải set đúng tên Vercel dùng (`env` trong vercel.json
  *     chỉ áp dụng cho build, còn biến runtime dùng `vercel env add`).
+ *
+ * ⚠️ Bắt buộc chạy từ **GIT ROOT** (không phải apps/web) khi dùng `--cwd`:
+ *   Vercel cần lockfile + workspace config để cài dependency.
  *
  * Cách dùng:
  *   pnpm dlx vercel login          # một lần
@@ -28,16 +31,19 @@ const API_URL = process.env.DEMO_API_URL ?? '';
 /**
  * Cấu hình deploy.
  *
- * `rootDirectory` = apps/web: Vercel coi thư mục này là gốc project.
- * `includeFiles`: khai báo thêm file nằm ngoài root directory cần đưa vào
- * build context — `packages/shared` là workspace package mà web import.
+ * `--cwd apps/web`: Vercel coi `apps/web` là gốc project (Root Directory).
+ * `--include-files`: khai báo thêm file nằm ngoài root directory cần đưa vào
+ * build context — `packages/shared` là workspace package mà web import. Không
+ * có flag này, Next.js sẽ không tìm thấy `@equipcare/shared` lúc build.
  */
 const DEPLOY_ARGS = [
   '--cwd',
   webDir,
   '--prod',
   '--yes',
-  // Bắt buộc: monorepo pnpm — workspace root nằm ngoài apps/web.
+  '--archive=tgz',
+  '--include-files',
+  'packages/shared/**',
   '--install',
   'pnpm install --frozen-lockfile',
 ];
