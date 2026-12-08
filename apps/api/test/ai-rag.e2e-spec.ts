@@ -178,6 +178,7 @@ tiếng gõ kim loại bất thường khi chạy.
       .set({ Authorization: `Bearer ${token}` })
       .send({
         assetId,
+        codePrefix: 'TEST-AIR-INC',
         description: 'Máy bơm bị rò rỉ dầu',
         impactDescription: 'Dầu chảy ra sàn nhà xưởng',
       });
@@ -219,6 +220,7 @@ tiếng gõ kim loại bất thường khi chạy.
       .set({ Authorization: `Bearer ${token}` })
       .send({
         assetId,
+        codePrefix: 'TEST-AIR-INC',
         description: 'Máy bơm rò rỉ dầu dưới chân đế, có vệt dầu đen',
         impactDescription: 'Có nguy cơ cháy nổ tại khu vực sàn xưởng',
       });
@@ -247,6 +249,7 @@ tiếng gõ kim loại bất thường khi chạy.
       .set({ Authorization: `Bearer ${token}` })
       .send({
         assetId,
+        codePrefix: 'TEST-AIR-INC',
         description: 'Rò rỉ dầu máy bơm, dấu hiệu vệt dầu đen dưới chân đế',
         impactDescription: 'Nguy cơ cháy nổ',
       });

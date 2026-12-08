@@ -299,6 +299,7 @@ describe('DEMO §15 — end-to-end incident workflow', () => {
       .set('Authorization', `Bearer ${reporterToken}`)
       .send({
         assetId,
+        codePrefix: 'TEST-DEMO-INC',
         description: 'Pump không hoạt động, có tiếng kêu lạ',
         impactDescription: 'Sản xuất tạm dừng line 1',
       });

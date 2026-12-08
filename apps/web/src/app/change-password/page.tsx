@@ -71,8 +71,11 @@ function ChangePasswordInner() {
         <div className="card p-6">
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
-              <label className="label">Mật khẩu hiện tại *</label>
+              <label className="label" htmlFor="currentPassword">
+                Mật khẩu hiện tại *
+              </label>
               <input
+                id="currentPassword"
                 {...register('currentPassword', { required: 'Bắt buộc nhập' })}
                 type="password"
                 className="input"
@@ -83,8 +86,11 @@ function ChangePasswordInner() {
               )}
             </div>
             <div>
-              <label className="label">Mật khẩu mới *</label>
+              <label className="label" htmlFor="newPassword">
+                Mật khẩu mới *
+              </label>
               <input
+                id="newPassword"
                 {...register('newPassword', {
                   required: 'Bắt buộc nhập',
                   minLength: { value: 12, message: 'Tối thiểu 12 ký tự' },
@@ -98,8 +104,11 @@ function ChangePasswordInner() {
               )}
             </div>
             <div>
-              <label className="label">Nhập lại mật khẩu mới *</label>
+              <label className="label" htmlFor="confirmPassword">
+                Nhập lại mật khẩu mới *
+              </label>
               <input
+                id="confirmPassword"
                 {...register('confirmPassword', {
                   required: 'Bắt buộc nhập',
                   validate: (v) => v === newPassword || 'Mật khẩu nhập lại không khớp',

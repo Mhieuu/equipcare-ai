@@ -87,7 +87,28 @@ export const TEST_CODE_PREFIXES = {
     'UI-PT-',
     'UI-PART-',
   ],
-  incident: ['INC-Q01-', 'INC-TC-', 'TEST-', 'CRUD-'],
+  incident: [
+    'INC-Q01-',
+    'INC-TC-',
+    'TEST-',
+    'CRUD-',
+    // Sự cố tạo qua API trong test với `codePrefix` do test tự đặt.
+    // Server sinh mã theo tiền tố này (vd `TEST-TC-INC-20261207-00001`) nên
+    // mọi bản ghi test đều nhận diện được → không rò rỉ vào dữ liệu demo.
+    'TEST-TC-INC-',
+    'TEST-INC-',
+    'TEST-AIR-',
+    'TEST-AI-',
+    'TEST-WO-',
+    'TEST-CA-',
+    'TEST-M10-',
+    'TEST-NDR-',
+    'TEST-DEMO-',
+    'TEST-Q01-',
+    'TEST-Q06-',
+    'TEST-Q08-',
+    'TEST-RATE-',
+  ],
   workOrder: ['WO-TC-', 'TEST-', 'CRUD-'],
   /** `maintenance_plans` không có cột `code` → dùng `name`. */
   maintenancePlan: ['MNT-', 'MNT-SK-', 'Bao tri dinh ky MNT-', 'Q08-', 'Q08-PLAN-'],

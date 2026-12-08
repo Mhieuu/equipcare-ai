@@ -72,10 +72,22 @@ export function AiTriagePanel({ incidentId, currentPriority, onApplyPriority }: 
   });
 
   // Poll status while pollRequestId set
-  const { data: req, isFetching } = useQuery({
+  const { data: req, isFetching, refetch } = useQuery({
     queryKey: ['ai-request', pollRequestId],
     queryFn: () => apiGet<AiRequestView>(`/ai/requests/${pollRequestId}`),
     enabled: !!pollRequestId,
+    /**
+     * `refetchIntervalInBackground: true` — tiếp tục poll kể cả khi tab trình
+     * duyệt bị đưa ra nền (mặc định React Query v5 tạm dừng poll khi window
+     * mất focus). Không có cờ này, người dùng chuyển sang tab khác rồi quay
+     * lại sẽ thấy panel đứng ở "Đang xử lý" dù backend đã trả kết quả.
+     *
+     * `staleTime: 0` — mỗi lần poll phải lấy dữ liệu mới từ server, không
+     * dùng cache (mặc định 30s của QueryClient sẽ khiến poll trả lại kết quả
+     * cũ đang "RUNNING").
+     */
+    staleTime: 0,
+    refetchIntervalInBackground: true,
     refetchInterval: (q) => {
       const data = q.state.data as AiRequestView | undefined;
       if (!data) return 1500;
@@ -161,6 +173,19 @@ export function AiTriagePanel({ incidentId, currentPriority, onApplyPriority }: 
               {req?.promptVersion && <>v{req.promptVersion}</>}
               {req?.modelName && req.modelName !== 'pending' && <> · {req.modelName}</>}
             </span>
+            {/* Nút làm mới thủ công: dự phòng cho trường hợp poll bị ngắt
+                (mạng chập chờn, tab bị đóng) và panel kẹt ở trạng thái
+                "Đang xử lý" dù backend đã trả kết quả. */}
+            {!isTerminal && (
+              <button
+                type="button"
+                className="btn-ghost text-xs shrink-0"
+                disabled={isFetching}
+                onClick={() => void refetch()}
+              >
+                Làm mới
+              </button>
+            )}
           </div>
 
           {/* Result */}

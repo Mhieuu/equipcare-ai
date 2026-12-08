@@ -347,7 +347,8 @@ export class AiService implements OnModuleInit {
         }
 
         this.logger.warn(
-          `ai_requests ${requestId} attempt ${attempt + 1}/${this.maxRetries + 1} failed: ${lastError.code}`,
+          `ai_requests ${requestId} attempt ${attempt + 1}/${this.maxRetries + 1} failed: ` +
+            `${lastError.code} — ${lastError.message}`,
         );
 
         if (!lastError.retryable || attempt === this.maxRetries) break;
@@ -379,6 +380,8 @@ export class AiService implements OnModuleInit {
       return;
     }
 
-    this.logger.warn(`ai_requests ${requestId} final=${finalStatus} code=${lastError?.code}`);
+    this.logger.warn(
+      `ai_requests ${requestId} final=${finalStatus} code=${lastError?.code} — ${lastError?.message ?? ''}`,
+    );
   }
 }

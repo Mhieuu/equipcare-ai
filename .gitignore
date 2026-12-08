@@ -60,6 +60,8 @@ report/tools/build/
 .env.*.local
 !.env.example
 !.env.production.example
+# Cấu hình test E2E chứa mật khẩu tài khoản dev → KHÔNG commit.
+.env.e2e
 
 # ---- Local artifacts (not for repo) ----
 screenshots/

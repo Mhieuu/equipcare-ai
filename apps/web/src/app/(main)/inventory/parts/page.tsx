@@ -154,6 +154,8 @@ export default function PartsPage() {
           Sắp hết ({lowStockCount})
         </button>
         <input
+          id="partSearch"
+          aria-label="Tìm linh kiện theo mã hoặc tên"
           className="input ml-auto w-64"
           placeholder="Tìm theo mã hoặc tên linh kiện..."
           value={search}
@@ -247,8 +249,11 @@ export default function PartsPage() {
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
-            <label className="label">Mã linh kiện *</label>
+            <label className="label" htmlFor="partCode">
+              Mã linh kiện *
+            </label>
             <input
+              id="partCode"
               className="input"
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value })}
@@ -256,8 +261,11 @@ export default function PartsPage() {
             />
           </div>
           <div>
-            <label className="label">Tên *</label>
+            <label className="label" htmlFor="partName">
+              Tên *
+            </label>
             <input
+              id="partName"
               className="input"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -265,8 +273,11 @@ export default function PartsPage() {
             />
           </div>
           <div>
-            <label className="label">Đơn vị *</label>
+            <label className="label" htmlFor="partUnit">
+              Đơn vị *
+            </label>
             <input
+              id="partUnit"
               className="input"
               value={form.unit}
               onChange={(e) => setForm({ ...form, unit: e.target.value })}
@@ -274,16 +285,22 @@ export default function PartsPage() {
             />
           </div>
           <div>
-            <label className="label">Nhà cung cấp</label>
+            <label className="label" htmlFor="partSupplier">
+              Nhà cung cấp
+            </label>
             <input
+              id="partSupplier"
               className="input"
               value={form.supplierName}
               onChange={(e) => setForm({ ...form, supplierName: e.target.value })}
             />
           </div>
           <div>
-            <label className="label">Phòng ban *</label>
+            <label className="label" htmlFor="partDepartment">
+              Phòng ban *
+            </label>
             <select
+              id="partDepartment"
               className="input"
               value={form.departmentId}
               onChange={(e) => setForm({ ...form, departmentId: e.target.value })}
@@ -297,8 +314,11 @@ export default function PartsPage() {
             </select>
           </div>
           <div>
-            <label className="label">Vị trí *</label>
+            <label className="label" htmlFor="partLocation">
+              Vị trí *
+            </label>
             <select
+              id="partLocation"
               className="input"
               value={form.locationId}
               onChange={(e) => setForm({ ...form, locationId: e.target.value })}
@@ -312,8 +332,11 @@ export default function PartsPage() {
             </select>
           </div>
           <div>
-            <label className="label">Tồn tối thiểu</label>
+            <label className="label" htmlFor="partMinStock">
+              Tồn tối thiểu
+            </label>
             <input
+              id="partMinStock"
               type="number"
               className="input"
               value={form.minimumStock}
@@ -323,8 +346,11 @@ export default function PartsPage() {
             />
           </div>
           <div>
-            <label className="label">Giá tham khảo (đ)</label>
+            <label className="label" htmlFor="partRefPrice">
+              Giá tham khảo (đ)
+            </label>
             <input
+              id="partRefPrice"
               type="number"
               className="input"
               value={form.referencePrice}
@@ -360,8 +386,11 @@ export default function PartsPage() {
               </span>
             </p>
             <div>
-              <label className="label">Số lượng nhập *</label>
+              <label className="label" htmlFor="receiptQty">
+                Số lượng nhập *
+              </label>
               <input
+                id="receiptQty"
                 type="number"
                 className="input"
                 value={receiptQty}
@@ -371,8 +400,11 @@ export default function PartsPage() {
               />
             </div>
             <div>
-              <label className="label">Ghi chú</label>
+              <label className="label" htmlFor="receiptNote">
+                Ghi chú
+              </label>
               <input
+                id="receiptNote"
                 className="input"
                 value={receiptNote}
                 onChange={(e) => setReceiptNote(e.target.value)}

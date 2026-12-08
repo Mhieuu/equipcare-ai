@@ -1,4 +1,12 @@
-import { IsOptional, IsString, MaxLength, IsIn, IsNumber, Min } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  MaxLength,
+  IsIn,
+  IsNumber,
+  Min,
+  Matches,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { IncidentPriority, IncidentStatus } from '@equipcare/shared';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto.js';
@@ -62,6 +70,28 @@ export class CreateIncidentDto {
 
   @IsOptional()
   occurredAt?: string; // ISO 8601
+
+  /**
+   * Tiền tố mã sự cố — chỉ dùng cho môi trường kiểm thử.
+   *
+   * Vì sao cần:
+   *   Mã sự cố do server sinh (`INC-yyyymmdd-NNNNN`) không mang dấu hiệu cho
+   *   biết bản ghi đó do test hay do người dùng tạo. Khi đó hàm dọn dữ liệu
+   *   test không thể xoá chúng → mỗi lần chạy test lại cộng thêm hàng chục
+   *   sự cố "NEW" vào database, làm số liệu thống kê trong báo cáo sai lệch.
+   *
+   *   Cho phép client gắn tiền tố riêng (vd `TEST-TC-INC-`) giúp:
+   *   - Dữ liệu test luôn nhận diện được → dọn sạch sau mỗi lần chạy.
+   *   - Dữ liệu demo/nghiệp thục vẫn dùng mã chuẩn, không bị ảnh hưởng.
+   *
+   * Ràng buộc: chỉ chấp nhận chữ in hoa, số và dấu gạch ngang, tối đa 16 ký
+   * tự → không thể dùng để chèn ký tự lạ vào mã.
+   */
+  @IsOptional()
+  @Matches(/^[A-Z0-9-]{1,16}$/, {
+    message: 'codePrefix chỉ gồm chữ in hoa, số và dấu gạch ngang (tối đa 16 ký tự)',
+  })
+  codePrefix?: string;
 }
 
 /**

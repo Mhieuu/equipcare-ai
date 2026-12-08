@@ -46,6 +46,8 @@ export default function UsersPage() {
         <div className="relative">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
+            id="userSearch"
+            aria-label="Tìm người dùng theo tên đăng nhập, họ tên hoặc email"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);

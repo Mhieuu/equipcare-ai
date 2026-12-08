@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 
+import path from 'node:path';
+
 /**
  * ⚠️ KHÔNG khai báo `env.NEXT_PUBLIC_API_URL` ở đây.
  *
@@ -17,6 +19,29 @@
  */
 const nextConfig = {
   reactStrictMode: true,
+
+  experimental: {
+    /**
+     * Bản build trên Vercel chạy tại thư mục gốc repo (Root Directory = apps/web)
+     * nhưng `node_modules` được cài ở thư mục gốc workspace (pnpm workspace).
+     *
+     * Next.js tự dò `outputFileTracingRoot` khi phát hiện lockfile ở trên, nhưng
+     * chỉ đội với các file .js/.ts. Với monorepo pnpm, package `@equipcare/shared`
+     * được symlink vào `node_modules` — đường dẫn symlink nằm ngoài thư mục
+     * app nên Next.js không gom nó vào trace → lỗi "Module not found" lúc runtime
+     * trên Vercel.
+     *
+     * Khai báo tường minh `outputFileTracingRoot` trỏ về gốc workspace giúp
+     * Next.js gom đúng mọi dependency (kể cả file native của Prisma client).
+     */
+    outputFileTracingRoot: path.join(import.meta.dirname, '../..'),
+
+    /**
+     * Package không nên bị bundle vào server code (vd: Prisma Client, binary
+     * trong node_modules). Tương đương `serverExternalPackages` ở Next 15.
+     */
+    serverComponentsExternalPackages: ['@prisma/client', '.prisma/client', '@equipcare/shared'],
+  },
 };
 
 export default nextConfig;

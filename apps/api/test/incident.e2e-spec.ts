@@ -119,12 +119,13 @@ describe('Incident E2E (M4 — TC-INC-01..06)', () => {
       .set(bearer())
       .send({
         assetId,
+        codePrefix: 'TEST-TC-INC',
         description: 'Máy rung mạnh bất thường',
         impactDescription: 'Tạm dừng sản xuất',
       });
     expect(res.status).toBe(201);
     expect(res.body.status).toBe('NEW');
-    expect(res.body.code).toMatch(/^INC-\d{8}-\d{5}$/);
+    expect(res.body.code).toMatch(/^TEST-TC-INC-\d{8}-\d{5}$/);
     expect(Array.isArray(res.body.messages)).toBe(true);
     expect(res.body.messages[0].message_type).toBe('REPORTER');
     expect(res.body.messages[0].body).toBe('Máy rung mạnh bất thường');
@@ -140,6 +141,7 @@ describe('Incident E2E (M4 — TC-INC-01..06)', () => {
       .set(bearer())
       .send({
         assetId,
+        codePrefix: 'TEST-TC-INC',
         description: 'Cần bổ sung thông tin',
         impactDescription: 'Không rõ',
       });
@@ -163,6 +165,7 @@ describe('Incident E2E (M4 — TC-INC-01..06)', () => {
       .set(bearer())
       .send({
         assetId,
+        codePrefix: 'TEST-TC-INC',
         description: 'Bắt đầu xử lý luôn',
         impactDescription: 'KT nhận',
       });
@@ -186,6 +189,7 @@ describe('Incident E2E (M4 — TC-INC-01..06)', () => {
       .set(bearer())
       .send({
         assetId,
+        codePrefix: 'TEST-TC-INC',
         description: 'Test invalid transition',
         impactDescription: 'Test',
       });
@@ -209,6 +213,7 @@ describe('Incident E2E (M4 — TC-INC-01..06)', () => {
       .set(bearer())
       .send({
         assetId,
+        codePrefix: 'TEST-TC-INC',
         description: 'Sẽ hủy',
         impactDescription: 'Không rõ',
       });
@@ -232,6 +237,7 @@ describe('Incident E2E (M4 — TC-INC-01..06)', () => {
       .set(bearer())
       .send({
         assetId,
+        codePrefix: 'TEST-TC-INC',
         description: 'Sự cố không có thật',
         impactDescription: 'Báo nhầm',
       });
@@ -269,6 +275,7 @@ describe('Incident E2E (M4 — TC-INC-01..06)', () => {
       .set(bearer())
       .send({
         assetId,
+        codePrefix: 'TEST-TC-INC',
         description: 'Yêu cầu bổ sung',
         impactDescription: 'Cần thêm thông tin',
       });

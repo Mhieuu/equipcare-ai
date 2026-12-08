@@ -282,8 +282,11 @@ export default function WorkOrderDetailPage() {
       />
       {confirmCancel && (
         <div className="card p-3">
-          <label className="label">Lý do hủy *</label>
+          <label className="label" htmlFor="cancelReason">
+            Lý do hủy *
+          </label>
           <input
+            id="cancelReason"
             className="input"
             value={cancelReason}
             onChange={(e) => setCancelReason(e.target.value)}
@@ -311,8 +314,11 @@ export default function WorkOrderDetailPage() {
           </>
         }
       >
-        <label className="label">Tóm tắt kết quả *</label>
+        <label className="label" htmlFor="completeSummary">
+          Tóm tắt kết quả *
+        </label>
         <textarea
+          id="completeSummary"
           className="input"
           rows={4}
           value={completeSummary}
@@ -340,8 +346,11 @@ export default function WorkOrderDetailPage() {
           </>
         }
       >
-        <label className="label">Chọn KTV *</label>
+        <label className="label" htmlFor="assigneeId">
+          Chọn KTV *
+        </label>
         <select
+          id="assigneeId"
           className="input"
           value={assigneeId}
           onChange={(e) => setAssigneeId(e.target.value)}
@@ -379,8 +388,11 @@ export default function WorkOrderDetailPage() {
           </>
         }
       >
-        <label className="label">Lý do tạm dừng *</label>
+        <label className="label" htmlFor="pauseReason">
+          Lý do tạm dừng *
+        </label>
         <select
+          id="pauseReason"
           className="input"
           value={pauseReason}
           onChange={(e) => setPauseReason(e.target.value)}

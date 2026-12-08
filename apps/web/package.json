@@ -8,7 +8,10 @@
     "build": "next build",
     "start": "next start",
     "dev": "next dev -p 3000",
-    "test": "echo \"no tests yet\" && exit 0"
+    "test": "echo \"no unit tests yet\" && exit 0",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:report": "playwright show-report"
   },
   "dependencies": {
     "@equipcare/shared": "workspace:*",

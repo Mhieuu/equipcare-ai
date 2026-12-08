@@ -74,9 +74,21 @@ export default function NewAssetPage() {
 
       <form onSubmit={handleSubmit(onSubmit)} className="card p-5 space-y-4">
         <div>
-          <label className="label">Mã thiết bị *</label>
+          <label className="label" htmlFor="code">
+            Mã thiết bị *
+          </label>
           <input
-            {...register('code', { required: 'Bắt buộc', pattern: /^[A-Z0-9][A-Z0-9._-]{1,49}$/ })}
+            id="code"
+            {...register('code', {
+              required: 'Bắt buộc',
+              // Pattern phải kèm message rõ ràng — nếu không, react-hook-form
+              // hiển thị nguyên regex (/^[A-Z0-9][A-Z0-9._-]{1,49}$/) cho người
+              // dùng, vô nghĩa và trông như lỗi hệ thống.
+              pattern: {
+                value: /^[A-Z0-9][A-Z0-9._-]{1,49}$/,
+                message: 'Mã chỉ gồm chữ in hoa, số và các ký tự . _ - (2-50 ký tự)',
+              },
+            })}
             className="input"
             placeholder="PUMP-A-001"
           />
@@ -85,14 +97,22 @@ export default function NewAssetPage() {
           )}
         </div>
         <div>
-          <label className="label">Tên *</label>
-          <input {...register('name', { required: 'Bắt buộc' })} className="input" />
+          <label className="label" htmlFor="name">
+            Tên *
+          </label>
+          <input id="name" {...register('name', { required: 'Bắt buộc' })} className="input" />
           {errors.name && <p className="text-xs text-rose-600 mt-1">{errors.name.message}</p>}
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label className="label">Loại thiết bị *</label>
-            <select {...register('assetTypeId', { required: 'Bắt buộc' })} className="input">
+            <label className="label" htmlFor="assetTypeId">
+              Loại thiết bị *
+            </label>
+            <select
+              id="assetTypeId"
+              {...register('assetTypeId', { required: 'Bắt buộc' })}
+              className="input"
+            >
               <option value="">-- Chọn --</option>
               {(assetTypes ?? []).map((t) => (
                 <option key={t.id} value={t.id}>
@@ -102,8 +122,14 @@ export default function NewAssetPage() {
             </select>
           </div>
           <div>
-            <label className="label">Phòng ban *</label>
-            <select {...register('departmentId', { required: 'Bắt buộc' })} className="input">
+            <label className="label" htmlFor="departmentId">
+              Phòng ban *
+            </label>
+            <select
+              id="departmentId"
+              {...register('departmentId', { required: 'Bắt buộc' })}
+              className="input"
+            >
               <option value="">-- Chọn --</option>
               {(depts ?? []).map((d) => (
                 <option key={d.id} value={d.id}>
@@ -113,8 +139,14 @@ export default function NewAssetPage() {
             </select>
           </div>
           <div>
-            <label className="label">Vị trí *</label>
-            <select {...register('locationId', { required: 'Bắt buộc' })} className="input">
+            <label className="label" htmlFor="locationId">
+              Vị trí *
+            </label>
+            <select
+              id="locationId"
+              {...register('locationId', { required: 'Bắt buộc' })}
+              className="input"
+            >
               <option value="">-- Chọn --</option>
               {(locs ?? []).map((l) => (
                 <option key={l.id} value={l.id}>
@@ -126,12 +158,16 @@ export default function NewAssetPage() {
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="label">Serial number</label>
-            <input {...register('serialNumber')} className="input" />
+            <label className="label" htmlFor="serialNumber">
+              Serial number
+            </label>
+            <input id="serialNumber" {...register('serialNumber')} className="input" />
           </div>
           <div>
-            <label className="label">Nhà cung cấp</label>
-            <input {...register('supplierName')} className="input" />
+            <label className="label" htmlFor="supplierName">
+              Nhà cung cấp
+            </label>
+            <input id="supplierName" {...register('supplierName')} className="input" />
           </div>
         </div>
         <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">

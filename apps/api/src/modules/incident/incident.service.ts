@@ -113,13 +113,18 @@ export class IncidentService {
     // 2) generate unique code (format INC-yyyymmdd-XXXXX)
     //    Dùng max(num) hiện tại + retry khi trùng (count()+1 bị lệch khi có bản
     //    ghi bị xoá → sinh code trùng → P2002).
+    //
+    //    `dto.codePrefix` cho phép test gắn tiền tố riêng (vd `TEST-TC-INC-`)
+    //    để dữ liệu test luôn nhận diện được và dọn sạch sau mỗi lần chạy.
+    //    Không có prefix → mã chuẩn như production.
     const now = new Date();
     const ymd = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}${String(now.getUTCDate()).padStart(2, '0')}`;
+    const codePrefix = dto.codePrefix ?? 'INC';
 
     // 3) create incident + initial REPORTER message
     let created: { id: string; code: string } | null = null;
     for (let attempt = 0; attempt < 5; attempt++) {
-      const code = await nextDailyCode(this.prisma, 'incidents', 'INC', ymd);
+      const code = await nextDailyCode(this.prisma, 'incidents', codePrefix, ymd);
       try {
         created = await this.prisma.$transaction(async (tx) => {
           const incident = await tx.incidents.create({

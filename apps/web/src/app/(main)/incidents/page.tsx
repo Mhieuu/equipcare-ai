@@ -50,6 +50,8 @@ export default function IncidentsPage() {
 
       <div className="card p-3 flex gap-2">
         <select
+          id="incidentStatusFilter"
+          aria-label="Lọc sự cố theo trạng thái"
           className="input max-w-xs"
           value={status}
           onChange={(e) => {

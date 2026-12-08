@@ -56,8 +56,14 @@ export default function NewIncidentPage() {
 
       <form onSubmit={handleSubmit(onSubmit)} className="card p-5 space-y-4">
         <div>
-          <label className="label">Thiết bị *</label>
-          <select {...register('assetId', { required: 'Bắt buộc' })} className="input">
+          <label className="label" htmlFor="assetId">
+            Thiết bị *
+          </label>
+          <select
+            id="assetId"
+            {...register('assetId', { required: 'Bắt buộc' })}
+            className="input"
+          >
             <option value="">-- Chọn thiết bị --</option>
             {assetsRes?.items?.map((a) => (
               <option key={a.id} value={a.id}>
@@ -68,8 +74,11 @@ export default function NewIncidentPage() {
           {errors.assetId && <p className="text-xs text-rose-600 mt-1">{errors.assetId.message}</p>}
         </div>
         <div>
-          <label className="label">Mô tả sự cố *</label>
+          <label className="label" htmlFor="description">
+            Mô tả sự cố *
+          </label>
           <textarea
+            id="description"
             {...register('description', { required: 'Bắt buộc' })}
             rows={4}
             className="input"
@@ -80,8 +89,11 @@ export default function NewIncidentPage() {
           )}
         </div>
         <div>
-          <label className="label">Mô tả ảnh hưởng *</label>
+          <label className="label" htmlFor="impactDescription">
+            Mô tả ảnh hưởng *
+          </label>
           <textarea
+            id="impactDescription"
             {...register('impactDescription', { required: 'Bắt buộc' })}
             rows={3}
             className="input"

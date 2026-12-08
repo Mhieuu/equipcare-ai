@@ -15,7 +15,8 @@ interface LoginForm {
 
 interface MeResponse {
   user: { id: string; loginName: string; fullName: string; email: string | null };
-  roles: Array<{ code: string; name: string }>;
+  /** API trả mã vai trò dạng chuỗi (`["ADMIN"]`), khớp `AuthUser.roles`. */
+  roles: string[];
   permissions: string[];
 }
 
@@ -43,12 +44,14 @@ async function fetchMeAndCache(token: string, setUser: (u: unknown) => void) {
 
 export default function LoginPage() {
   const router = useRouter();
-  const { setTokens, setUser } = useAuth();
+  const { setTokens, setUser, markSessionActive } = useAuth();
   const toast = useToast();
   const [loading, setLoading] = useState(false);
-  // Chỉ hiện tại khoản demo o mới trường dev - không lo tại khoản công khai
-  // o production (biet mat khau).
-  const showDemoAccounts = process.env.NODE_ENV !== 'production';
+  // KHÔNG hiển thị danh sách tài khoản/mật khẩu demo ở giao diện.
+  // Lý do: bất kỳ ai mở trang đăng nhập cũng thấy được thông tin truy cập
+  // (tên đăng nhập + mật khẩu) — đây là rủi ro bảo mật thực sự, kể cả ở môi
+  // trường dev. Thông tin tài khoản demo nằm trong tài liệu nội bộ
+  // (docs/RUNBOOK.md §8) và seed script, không nằm trên UI công khai.
   const {
     register,
     handleSubmit,
@@ -67,6 +70,9 @@ export default function LoginPage() {
       }>('/auth/login', data, {
         noAuth: true,
       });
+      // Đăng nhập lại → bỏ cờ "phiên đã kết thúc" để interceptor được phép
+      // refresh token bình thường trong phiên mới.
+      markSessionActive();
       setTokens(res.accessToken, '');
       // Warm up the /dashboard route in parallel with fetching the user profile,
       // số navigation doesn't have to wait for the first compile.
@@ -106,11 +112,14 @@ export default function LoginPage() {
           <h2 className="text-lg font-semibold mb-4">Đăng nhập</h2>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
-              <label className="label">Tên đăng nhập</label>
+              <label className="label" htmlFor="loginName">
+                Tên đăng nhập
+              </label>
               <input
+                id="loginName"
                 {...register('loginName', { required: 'Bắt buộc nhập' })}
                 className="input"
-                placeholder="admin.bootstrap"
+                placeholder="Nhập tên đăng nhập"
                 autoComplete="username"
               />
               {errors.loginName && (
@@ -118,8 +127,11 @@ export default function LoginPage() {
               )}
             </div>
             <div>
-              <label className="label">Mật khẩu</label>
+              <label className="label" htmlFor="password">
+                Mật khẩu
+              </label>
               <input
+                id="password"
                 {...register('password', { required: 'Bắt buộc nhập' })}
                 type="password"
                 className="input"
@@ -138,25 +150,6 @@ export default function LoginPage() {
               {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
             </button>
           </form>
-          {showDemoAccounts && (
-            <div className="mt-4 pt-4 border-t border-slate-200 text-xs text-slate-500">
-              <p className="font-medium mb-1">Tài khoản demo:</p>
-              <ul className="space-y-0.5">
-                <li>
-                  <code>admin.bootstrap</code> / <code>ChangeMe@2026</code> (quản trị)
-                </li>
-                <li>
-                  <code>demo.manager1</code> / <code>Demo@2026</code> (quản lý)
-                </li>
-                <li>
-                  <code>demo.reporter1</code> / <code>Demo@2026</code> (người báo sự cố)
-                </li>
-                <li>
-                  <code>demo.tech1</code> / <code>Demo@2026</code> (kỹ thuật viên)
-                </li>
-              </ul>
-            </div>
-          )}
         </div>
       </div>
     </div>

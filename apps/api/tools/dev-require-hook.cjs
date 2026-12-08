@@ -11,6 +11,14 @@
  *
  * Ghi chú: hook này chỉ dùng cho dev/tsx-free watch mode. Production build
  * (`pnpm build` + `node dist/main.js`) không cần và không bị ảnh hưởng.
+ *
+ * Về `--watch-path=src` trong script `dev`:
+ *   Mặc định `node --watch` theo dõi TOÀN BỘ thư mục làm việc, gồm `dist/`,
+ *   `node_modules/`, `prisma/`… Khi `prisma generate` chạy lại (mỗi lần
+ *   `pnpm build`) hoặc file trong `dist/` bị ghi, watcher thấy thay đổi → khởi
+ *   động lại ứng dụng → vòng lặp restart liên tục, app không bao giờ lên
+ *   cổng. Giới hạn theo dõi về `src/` giải quyết đúng gốc rễ: chỉ sửa source
+ *   mới reload, các thay đổi sinh ra bởi tool build không còn gây nhiễu.
  */
 const Module = require('node:module');
 

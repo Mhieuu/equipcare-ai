@@ -96,7 +96,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium truncate">{user.fullName}</p>
-              <p className="text-xs text-slate-400 truncate">{user.roles?.[0]?.name ?? '—'}</p>
+              <p className="text-xs text-slate-400 truncate">{user.roles?.[0] ?? '—'}</p>
             </div>
           </div>
           <Link

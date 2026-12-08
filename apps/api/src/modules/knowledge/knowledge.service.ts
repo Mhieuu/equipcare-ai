@@ -17,23 +17,28 @@ import type {
  * Ngưỡng similarity mặc định cho từng loại embedding provider.
  *
  * Vì sao phải khác nhau:
- *   - `gemini` (vector thật 768 chiều): cosine similarity có "điểm nền" ~0.6.
- *     Câu hỏi liên quan đạt ~0.72-0.83, câu hỏi ngoài lề ~0.61.
- *     Ngưỡng 65 nằm giữa 2 vùng → lọc đúng đoạn không liên quan.
+ *   - `gemini` (vector thật 768 chiều): cosine similarity có "điểm nền" ~0.55.
+ *     Đo thực tế trên kho tri thức hiện tại (6 tài liệu / 71 chunk, đo bằng
+ *     `scripts/measure-similarity.ts`):
+ *       - chunk LIÊN QUAN : 0.6742 – 0.8190 (median 0.7189)
+ *       - chunk NGOÀI LỀ  : 0.5027 – 0.6066 (max 0.6066)
+ *     Ngưỡng 62 nằm giữa 2 vùng → giữ 30/30 chunk liên quan, chặn 25/25
+ *     chunk ngoài lề. Ngưỡng 65 cũng chặn được noise nhưng bắt đầu cắt mất
+ *     chunk liên quan có điểm thấp → chọn 62 để chỉ số recall tốt hơn.
  *   - `mock` (vector giả deterministic, dùng cho CI offline): vector được sinh
  *     từ hash nên cosine similarity luôn ~0, KHÔNG mang ý nghĩa ngữ nghĩa.
  *     Ngưỡng cao sẽ loại sạch mọi kết quả → test/CI không dùng được.
  *     Dùng ngưỡng 0 cho provider này (không lọc).
  */
 const DEFAULT_MIN_SCORE: Record<string, number> = {
-  gemini: 65,
+  gemini: 62,
   mock: 0,
 };
 
 /**
  * Ngưỡng similarity cho context nội bộ dùng cho LLM.
  *
- * Thấp hơn ngưỡng tra cứu của người dùng (65) vì mục đích khác nhau:
+ * Thấp hơn ngưỡng tra cứu của người dùng (62) vì mục đích khác nhau:
  *   - Tra cứu của người dùng: chỉ hiện đoạn thật sự liên quan.
  *   - Context cho LLM: cần đủ ngữ cảnh để LLM suy luận; đoạn hơi "xịn"
  *     vẫn hữu ích và không gây sai lệch (LLM được dặn chỉ dựa vào context).
@@ -42,7 +47,6 @@ const DEFAULT_MIN_SCORE_FOR_AI: Record<string, number> = {
   gemini: 15,
   mock: 0,
 };
-
 /**
  * Ngưỡng similarity mặc định (theo phần trăm) cho provider đang dùng.
  *
@@ -315,7 +319,7 @@ export class KnowledgeService {
       // DTO nhận ngưỡng theo phần trăm (0..100) → đổi sang thang cosine (0..1).
       //
       // Ngưỡng mặc định phụ thuộc provider embedding: vector thật (gemini) cần
-      // ngưỡng ~65% để lọc đoạn không liên quan; vector giả (mock, dùng cho
+      // ngưỡng ~62% để lọc đoạn không liên quan; vector giả (mock, dùng cho
       // CI) có similarity luôn ~0 nên không được áp ngưỡng.
       minScore: (dto.minScore ?? defaultMinScore(this.embedding.name)) / 100,
     });

@@ -105,11 +105,32 @@ export class AuthController {
     res.cookie(REFRESH_COOKIE, token, this.cookieOpts());
   }
 
+  /**
+   * Tuỳ chọn cookie refresh token.
+   *
+   * `sameSite` phải là `'none'` khi web và API nằm ở **hai origin khác nhau**
+   * (vd: web deploy trên `*.vercel.app`, API chạy ở máy khác qua tunnel
+   * `*.trycloudflare.com`). Cookie `SameSite=Lax` bị trình duyệt chặn khi
+   * request là cross-site → refresh token không được gửi → session chết sau
+   * khi access token hết hạn.
+   *
+   * `SameSite=None` **bắt buộc** phải đi kèm `Secure` — trình duyệt từ chối
+   * cookie không có `Secure`. Vì vậy `secure` được bật khi:
+   *   - chạy production (HTTPS), hoặc
+   *   - `COOKIE_SAME_SITE=none` (tức đã bật cross-origin).
+   *
+   * Mặc định (`COOKIE_SAME_SITE` unset) giữ `'lax'` + `secure` theo
+   * `NODE_ENV` — hành vi cũ, an toàn cho môi trường local/same-origin.
+   */
   private cookieOpts() {
+    const sameSite = (process.env.COOKIE_SAME_SITE ?? 'lax').toLowerCase();
+    const crossOrigin = sameSite === 'none';
+
     return {
       httpOnly: true,
-      secure: isProd(),
-      sameSite: 'lax' as const,
+      // SameSite=None không có Secure sẽ bị trình duyệt từ chối.
+      secure: crossOrigin || isProd(),
+      sameSite: (crossOrigin ? 'none' : 'lax') as 'none' | 'lax',
       path: '/auth',
       maxAge: REFRESH_TTL_DAYS * 24 * 3600 * 1000,
     };

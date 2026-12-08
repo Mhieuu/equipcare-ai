@@ -7,7 +7,8 @@
  */
 'use client';
 
-import { useAuth } from './auth';
+import { useAuth, isSessionEnded } from './auth';
+import { getApiBaseUrl, resolveApiBaseUrl } from './api-config';
 
 export class ApiError extends Error {
   constructor(
@@ -42,38 +43,7 @@ interface ApiOptions extends RequestInit {
  * - `getApiBaseUrl()` — dạng sync, dùng khi cần giá trị ngày (fallback build-time).
  * - `resolveApiBaseUrl()` — dạng async, đọc `/api/runtime-config` một lần rồi cache.
  */
-let cachedApiBaseUrl: string | null = null;
-let runtimeConfigPromise: Promise<string | null> | null = null;
-
-function getApiBaseUrl(): string {
-  return cachedApiBaseUrl ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
-}
-
-/**
- * Đọc `/api/runtime-config` (server-side, cùng origin) một lần rồi cache.
- * Nếu request thất bại → fallback về biến build-time, không làm hỏng app.
- */
-export async function resolveApiBaseUrl(): Promise<string> {
-  if (cachedApiBaseUrl) return cachedApiBaseUrl;
-  if (typeof window === 'undefined') return getApiBaseUrl();
-
-  if (!runtimeConfigPromise) {
-    runtimeConfigPromise = fetch('/api/runtime-config', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { apiUrl?: string } | null) => {
-        if (data?.apiUrl) {
-          cachedApiBaseUrl = data.apiUrl;
-          return data.apiUrl;
-        }
-        return null;
-      })
-      .catch(() => null);
-  }
-
-  return (await runtimeConfigPromise) ?? getApiBaseUrl();
-}
-
-export { getApiBaseUrl };
+export { getApiBaseUrl, resolveApiBaseUrl };
 
 function buildUrl(path: string, query?: ApiOptions['query']): string {
   const base = getApiBaseUrl().replace(/\/$/, '');
@@ -128,6 +98,17 @@ export async function apiFetch<T = unknown>(path: string, opts: ApiOptions = {})
 
   // Auto-refresh on 401
   if (res.status === 401 && !noAuth) {
+    // KHÔNG tự refresh nếu người dùng đã đăng xuất.
+    //
+    // Vì sao: sau khi logout, refresh cookie vẫn còn hiệu lực (đã gửi request
+    // revoke nhưng phản hồi chưa về). Nếu request đang chạy gặp 401 ở thời
+    // điểm này, `/auth/refresh` sẽ trả token MỚI → store ghi lại token →
+    // người dùng bị đăng nhập lại ngay sau khi đăng xuất. Đây là lỗi bảo
+    // mật thật, nên phải chặn.
+    if (isSessionEnded()) {
+      throw new ApiError(401, 'SESSION_ENDED', 'Phiên đã kết thúc, vui lòng đăng nhập lại.');
+    }
+
     if (!refreshPromise) refreshPromise = tryRefresh();
     const newToken = await refreshPromise.finally(() => {
       refreshPromise = null;

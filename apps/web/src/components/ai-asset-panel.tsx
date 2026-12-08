@@ -64,10 +64,16 @@ export function AiAssetPanel({ assetId }: { assetId: string }) {
     onError: (e: Error) => toast.error('AI lỗi', e.message),
   });
 
-  const { data: req, isFetching } = useQuery({
+  const { data: req, isFetching, refetch } = useQuery({
     queryKey: ['ai-asset-request', pollRequestId],
     queryFn: () => apiGet<AiRequestView>(`/ai/requests/${pollRequestId}`),
     enabled: !!pollRequestId,
+    /**
+     * Poll nền + không cache: xem giải thích ở `ai-triage-panel.tsx` (cùng
+     * cơ chế poll trạng thái request AI).
+     */
+    staleTime: 0,
+    refetchIntervalInBackground: true,
     refetchInterval: (q) => {
       const data = q.state.data as AiRequestView | undefined;
       if (!data) return 1500;
@@ -138,6 +144,17 @@ export function AiAssetPanel({ assetId }: { assetId: string }) {
               {req?.promptVersion && <>v{req.promptVersion}</>}
               {req?.modelName && req.modelName !== 'pending' && <> · {req.modelName}</>}
             </span>
+            {/* Dự phòng khi poll bị ngắt — xem `ai-triage-panel.tsx`. */}
+            {!isTerminal && (
+              <button
+                type="button"
+                className="btn-ghost text-xs shrink-0"
+                disabled={isFetching}
+                onClick={() => void refetch()}
+              >
+                Làm mới
+              </button>
+            )}
           </div>
 
           {req?.status === AiRequestStatus.SUCCEEDED && output && (

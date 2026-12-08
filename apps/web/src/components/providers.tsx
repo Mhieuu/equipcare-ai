@@ -10,7 +10,8 @@ async function fetchMe() {
   try {
     const res = await apiGet<{
       user: { id: string; loginName: string; fullName: string; email: string | null };
-      roles: Array<{ code: string; name: string }>;
+      /** API trả mã vai trò dạng chuỗi (`["ADMIN"]`), khớp `AuthUser.roles`. */
+      roles: string[];
       permissions: string[];
     }>('/iam/me/permissions');
     return {

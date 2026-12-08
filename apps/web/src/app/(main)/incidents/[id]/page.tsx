@@ -118,6 +118,8 @@ export default function IncidentDetailPage() {
           <h2 className="font-semibold mb-3">Chuyển trạng thái</h2>
           <div className="flex gap-2 flex-wrap">
             <select
+              id="incidentTransitionTo"
+              aria-label="Chọn trạng thái chuyển sự cố sang"
               className="input max-w-xs"
               value={transitionTo}
               onChange={(e) => setTransitionTo(e.target.value as IncidentStatus)}
@@ -133,6 +135,8 @@ export default function IncidentDetailPage() {
             </select>
             {transitionTo === IncidentStatus.CANCELLED && (
               <input
+                id="incidentCancelReason"
+                aria-label="Lý do hủy sự cố"
                 className="input max-w-md"
                 placeholder="Lý do hủy (bắt buộc)"
                 value={reason}
@@ -195,6 +199,8 @@ export default function IncidentDetailPage() {
         {hasPermission('incident:message:create') && (
           <div className="flex gap-2">
             <textarea
+              id="incidentNewMessage"
+              aria-label="Nội dung tin nhắn mới"
               className="input"
               rows={2}
               placeholder="Viết tin nhắn..."

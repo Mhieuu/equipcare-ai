@@ -43,6 +43,17 @@ import { ApiThrottlerGuard } from './common/guards/api-throttler.guard.js';
     ConfigModule.forRoot({
       isGlobal: true,
       cache: true,
+      /**
+       * Nạp .env theo thứ tự ưu tiên:
+       *  1. `apps/api/.env`  — file riêng của backend (ưu tiên cao nhất)
+       *  2. `.env` ở thư mục gốc — dùng chung cho toàn monorepo
+       *  3. `.env.local` — ghi đè cục bộ, không commit
+       *
+       * Chỉ định rõ `envFilePath` giúp lệnh chạy từ bất kỳ thư mục nào
+       * (root, apps/api, hoặc qua script npm) vẫn nạp đúng cấu hình, tránh
+       * tình trạng app khởi động với cấu hình rỗng rồi báo lỗi kết nối DB.
+       */
+      envFilePath: ['.env.local', 'apps/api/.env', '.env'],
       validationSchema: envValidationSchema,
       validationOptions: {
         abortEarly: true,

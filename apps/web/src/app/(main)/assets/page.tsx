@@ -51,6 +51,8 @@ export default function AssetsPage() {
         <div className="relative">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
+            id="assetSearch"
+            aria-label="Tìm thiết bị theo mã hoặc tên"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);

@@ -120,6 +120,8 @@ export default function WorkOrdersPage() {
         <>
           <div className="card p-3">
             <select
+              id="workOrderStatusFilter"
+              aria-label="Lọc phiếu công việc theo trạng thái"
               className="input max-w-xs"
               value={status}
               onChange={(e) => {

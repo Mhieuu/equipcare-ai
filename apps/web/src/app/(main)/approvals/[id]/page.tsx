@@ -222,8 +222,11 @@ export default function ApprovalDetailPage() {
           </>
         }
       >
-        <label className="label">Ghi chú *</label>
+        <label className="label" htmlFor="approvalNote">
+          Ghi chú *
+        </label>
         <textarea
+          id="approvalNote"
           className="input"
           rows={3}
           value={note}

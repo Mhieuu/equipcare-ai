@@ -704,6 +704,82 @@ const DOC = {
   },
 
   // ----------------------------------------------------------------
+  // 8b. Linh kiện dùng trong phiếu công việc (work_order_parts)
+  // ----------------------------------------------------------------
+  /**
+   * Tạo liên kết "phiếu công việc ↔ linh kiện" kèm giao dịch kho tương ứng.
+   *
+   * Vì sao cần bước này:
+   *   `work_order_parts` là bảng nối giữa phiếu công việc và linh kiện — là cầu
+   *   nối quan trọng nhất trong module quản lý kho. Nếu bảng này rỗng thì:
+   *   - Màn hình "Linh kiện của phiếu" không hiển thị gì.
+   *   - Luồng cấp phát linh kiện (issue → trừ tồn → ghi stock_transactions)
+   *     không có dữ liệu để minh hoạ trong báo cáo.
+   *   - Phân tích "chi phí linh kiện theo thiết bị" không có số liệu.
+   *
+   * Quy tắc dữ liệu:
+   *   - Mỗi phiếu dùng 1–3 linh kiện, số lượng là số nguyên ≥ 1.
+   *   - Chỉ phiếu đã có phát sinh (không phải NEW) mới có linh kiện — vì
+   *     phiếu NEW thì kỹ thuật viên chưa xác định cần dùng linh kiện nào.
+   *   - Phiếu đã COMPLETED/IN_PROGRESS sinh kèm giao dịch kho ISSUE (trừ tồn)
+   *     và giao dịch RECEIPT ban đầu tương ứng → tồn kho khớp với lịch sử.
+   */
+  async seedWorkOrderParts(): Promise<number> {
+    console.info('[demo] seeding work order parts + stock movements');
+    const wos = await prisma.work_orders.findMany({
+      where: { code: { startsWith: 'WO-DEMO-' } },
+    });
+    const parts = await prisma.parts.findMany({ where: { code: { startsWith: 'PART-' } } });
+    if (!wos.length || !parts.length) return 0;
+
+    let count = 0;
+    for (let i = 0; i < wos.length; i++) {
+      const wo = wos[i]!;
+      // Phiếu NEW chưa xác định linh kiện → bỏ qua.
+      if (wo.status === 'NEW') continue;
+
+      const partCount = 1 + (i % 3); // 1–3 linh kiện mỗi phiếu
+      const used = new Set<string>();
+
+      for (let k = 0; k < partCount; k++) {
+        const part = parts[(i * 3 + k) % parts.length]!;
+        // Unique(work_order_id, part_id) → không lặp linh kiện trong cùng phiếu.
+        if (used.has(part.id)) continue;
+        used.add(part.id);
+
+        const qty = 1 + ((i + k) % 4);
+        await prisma.work_order_parts.create({
+          data: {
+            work_order_id: wo.id,
+            part_id: part.id,
+            planned_quantity: qty,
+            note: `Sử dụng cho ${wo.code}`,
+          },
+        });
+        count++;
+
+        // Giao dịch cấp phát (chỉ khi phiếu đã xử lý → có xuất kho thật).
+        if (wo.status !== 'ASSIGNED' && wo.status !== 'WAITING_APPROVAL') {
+          await prisma.stock_transactions.create({
+            data: {
+              part_id: part.id,
+              movement_type: 'ISSUE',
+              quantity: qty,
+              work_order_id: wo.id,
+              unit_price_snapshot: part.reference_price,
+              actor_id: wo.assignee_id ?? DEMO_USERS.tech1,
+              reason: `Cấp phát cho phiếu ${wo.code}`,
+              occurred_at: wo.started_at ?? pastDate(3),
+              operation_key: randomUUID(),
+            },
+          });
+        }
+      }
+    }
+    return count;
+  },
+
+  // ----------------------------------------------------------------
   // 9. Approvals
   // ----------------------------------------------------------------
   async seedApprovals(): Promise<number> {
@@ -1247,6 +1323,18 @@ async function cleanDemoData(): Promise<void> {
   await prisma.locations.deleteMany({
     where: { id: { in: Object.values(DEMO_LOC_IDS) } },
   });
+
+  // Tài liệu trong kho tri thức (RAG) tham chiếu `asset_types` qua FK Restrict
+  // → phải gỡ liên kết TRƯỚC khi xoá loại thiết bị, nếu không sẽ lỗi P2003
+  // và demo-seed không chạy lại được (chặn quy trình chuẩn bị dữ liệu demo).
+  //
+  // Chỉ gỡ `asset_type_id`, giữ nguyên tài liệu + chunk + vector: đây là kho
+  // tri thức dùng chung, không phải dữ liệu demo bị xoá.
+  await prisma.knowledge_documents.updateMany({
+    where: { asset_type_id: { in: Object.values(DEMO_ASSET_TYPE_IDS) } },
+    data: { asset_type_id: null },
+  });
+
   await prisma.asset_types.deleteMany({
     where: { id: { in: Object.values(DEMO_ASSET_TYPE_IDS) } },
   });
@@ -1281,6 +1369,7 @@ async function main(): Promise<void> {
   const planCount = await DOC.seedMaintenancePlans();
   const incidentCount = await DOC.seedIncidents();
   const woCount = await DOC.seedWorkOrders();
+  const woPartCount = await DOC.seedWorkOrderParts();
   const approvalCount = await DOC.seedApprovals();
   const costCount = await DOC.seedCostEntries();
   const notifCount = await DOC.seedNotifications();
@@ -1294,6 +1383,7 @@ async function main(): Promise<void> {
   console.info(`  Maintenance plans:  ${planCount}`);
   console.info(`  Incidents:          ${incidentCount}`);
   console.info(`  Work orders:        ${woCount}`);
+  console.info(`  WO part links:      ${woPartCount}`);
   console.info(`  Approvals:          ${approvalCount}`);
   console.info(`  Cost entries:       ${costCount}`);
   console.info(`  Notifications:      ${notifCount}`);

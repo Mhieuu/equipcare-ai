@@ -188,8 +188,11 @@ export default function AssetDetailPage() {
       />
       {confirmState === AssetManualState.RETIRED && (
         <div className="card p-3">
-          <label className="label">Lý do ngừng sử dụng</label>
+          <label className="label" htmlFor="retireReason">
+            Lý do ngừng sử dụng
+          </label>
           <input
+            id="retireReason"
             className="input"
             value={retireReason}
             onChange={(e) => setRetireReason(e.target.value)}

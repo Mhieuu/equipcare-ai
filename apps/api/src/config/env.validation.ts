@@ -75,6 +75,18 @@ export const envValidationSchema = Joi.object({
   // Bật để rate limit tính theo IP thật của client.
   TRUST_PROXY: Joi.number().integer().min(0).default(1),
 
+  // ---- Cross-origin (web và API ở hai origin khác nhau) ----
+  // 'lax'  → mặc định, dùng khi web và API cùng origin (hoặc localhost).
+  // 'none' → bắt buộc khi web deploy Vercel còn API ở máy khác: cookie
+  //          SameSite=Lax bị chặn khi request cross-site → refresh token
+  //          không được gửi → session chết khi access token hết hạn.
+  //          Khi đặt 'none', cookie luôn có Secure=True (bắt buộc của browser).
+  COOKIE_SAME_SITE: Joi.string().valid('lax', 'none').default('lax'),
+
+  // Cho phép mọi origin dạng `https://<random>.vercel.app` — mỗi lần deploy
+  // preview sinh một URL khác nhau nên không thể liệt kê trước trong env.
+  CORS_ALLOW_VERCEL_PREVIEW: Joi.boolean().default(false),
+
   // ---- Rate limit (bảo vệ API khi đưa lên internet) ----
   RATE_LIMIT_ENABLED: Joi.boolean().default(true),
   RATE_LIMIT_WINDOW_MS: Joi.number().integer().positive().default(60000),

@@ -215,6 +215,8 @@ export default function KnowledgePage() {
           </h2>
           <div className="flex gap-2">
             <input
+              id="knowledgeSearch"
+              aria-label="Từ khóa tra cứu tri thức ngữ nghĩa"
               className="input flex-1"
               placeholder="Ví dụ: xử lý rò rỉ dầu máy bơm"
               value={searchTerm}
@@ -280,18 +282,24 @@ export default function KnowledgePage() {
             </h2>
             <div className="space-y-3">
               <input
+                id="knowledgeDocTitle"
+                aria-label="Tiêu đề tài liệu"
                 className="input w-full"
                 placeholder="Tiêu đề tài liệu"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
               <input
+                id="knowledgeDocSource"
+                aria-label="Tên file nguồn"
                 className="input w-full"
                 placeholder="Tên file nguồn (vd: quy-trinh-bom-p101.md)"
                 value={sourceName}
                 onChange={(e) => setSourceName(e.target.value)}
               />
               <textarea
+                id="knowledgeDocContent"
+                aria-label="Nội dung tài liệu"
                 className="input w-full h-48 font-mono text-xs"
                 placeholder={
                   'Nội dung (hỗ trợ Markdown). Ví dụ:\n\n# Quy trình\n\n## Bước 1\nDừng máy và khoá nguồn điện...'

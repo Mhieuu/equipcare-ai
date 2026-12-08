@@ -620,23 +620,37 @@ output.usedKnowledgeBase = retrieval.sources.length > 0;
 
 **Cosine similarity có "điểm nền" (baseline).** Vector bất kỳ, kể cả hoàn toàn không liên quan, vẫn có similarity > 0 vì chúng cùng nằm trong không gian 768 chiều.
 
-Số đo thực tế trên kho tri thức này (Gemini embedding, text tiếng Việt):
+**Số đo thực tế trên kho tri thức này** (Gemini embedding, text tiếng Việt) — đo bằng `apps/api/scripts/measure-similarity.ts`, 6 câu hỏi có đáp án + 5 câu hỏi ngoài lề, top-5 mỗi câu:
 
 | Loại truy vấn | Điểm similarity | Ghi chú |
 |---|---|---|
-| Liên quan chặt ("aptomat nhảy") | 0.72 – 0.83 | Đoạn trả về đúng mục |
-| Liên quan ("bơm rung mạnh tiếng ồn lớn") | ~0.77 | |
-| **Ngoài lề ("mua kem đánh răng")** | **~0.61** | Vẫn > 0.5! |
+| Liên quan chặt ("tủ điện aptomat nhảy") | 0.8190 | Đoạn trả về đúng mục |
+| Liên quan ("động cơ quá nhiệt 90 độ") | 0.7487 | |
+| **Toàn bộ chunk liên quan (30 đoạn)** | **0.6742 – 0.8190** | median 0.7189 |
+| **Toàn bộ chunk ngoài lề (25 đoạn)** | **0.5027 – 0.6066** | max 0.6066 |
 | Mock provider (bất kỳ câu nào) | ~0.00 | Hash-based, không có ngữ nghĩa |
 
-**Kết luận:** ngưỡng hợp lý = **65%**, nằm giữa vùng "không liên quan" (~0.61) và vùng "liên quan" (~0.72).
+**Kết luận (chọn ngưỡng theo số liệu, không đoán):** ngưỡng hợp lý = **62%**.
+
+Bảng đo đủ để thấy ngưỡng 62 là điểm cắt tối ưu:
+
+| Ngưỡng | Chunk liên quan giữ lại | Chunk ngoài lề lọt vào |
+|---|---|---|
+| 55% | 30/30 | 12/25 |
+| 58% | 30/30 | 5/25 |
+| 60% | 30/30 | 1/25 |
+| **62%** | **30/30** | **0/25** |
+| 65% | 30/30 | 0/25 |
+| 70% | 24/30 | 0/25 |
+
+Ở 62% ta giữ được **100% recall** (30/30) và chặn **100% noise** (0/25). Ngưỡng 70% bắt đầu cắt mất chunk liên quan hợp lệ → không dùng.
 
 **Nhưng ngưỡng phải phụ thuộc provider:**
 
 ```typescript
 // apps/api/src/modules/knowledge/knowledge.service.ts
 const DEFAULT_MIN_SCORE: Record<string, number> = {
-  gemini: 65,   // vector thật: điểm nền ~0.6, cần ngưỡng ~0.65 để lọc
+  gemini: 62,   // vector thật: đo thực tế → 62 giữ 30/30 relevant, chặn 0/25 noise
   mock: 0,      // vector giả: similarity luôn ~0, ngưỡng cao sẽ loại sạch mọi thứ
 };
 
@@ -650,7 +664,7 @@ function defaultMinScore(providerName: string, forAi = false): number {
 
 | Mục đích | Ngưỡng (gemini) | Lý do |
 |---|---|---|
-| Tra cứu của người dùng | 65 | Chỉ hiện đoạn thật sự liên quan |
+| Tra cứu của người dùng | 62 | Chỉ hiện đoạn thật sự liên quan |
 | Context cho LLM | 15 | Cần đủ ngữ cảnh để LLM suy luận; đoạn hơi "xịn" vẫn hữu ích |
 
 **Về vị trí quyết định ngưỡng:** `RagAiProvider` (tầng `backend-core`) **không** được hardcode `minScore`, vì nó không biết đang dùng provider nào. Retriever (tầng ứng dụng) biết → quyết định ở đó:
@@ -1427,4 +1441,47 @@ Vì vậy `TC-KG-05B` được viết theo hướng đó: gọi `/knowledge/sear
 
 ---
 
-*Hết tài liệu. Đọc `docs/EQUIPCARE-AI-PROJECT-MANUAL.md` cho kiến trúc chi tiết & `docs/db_schema.md` cho toàn bộ 39 bảng.*
+## Phụ lục C — Nhật ký chốt đồ án (07/12/2026)
+
+Phiên này rà soát toàn dự án theo yêu cầu "chạy hoàn chỉnh, không gặp lỗi khi làm đồ án
+báo cáo". Kết quả: **4 lỗi thật được phát hiện và sửa**, toàn bộ kiểm chứng lại
+bằng script tự động.
+
+### C.1. Bốn lỗi đã sửa
+
+| # | Lỗi | Biểu hiện | Nguyên nhân | Cách sửa |
+|---|---|---|---|---|
+| 1 | **Cổng API lệch với `.env`** | API chạy ở `:3098` còn web trỏ `:3001` → mọi request lỗi mạng | `main.ts` đọc `process.env.API_PORT` **trước** khi `ConfigModule` nạp `.env`; biến đã có sẵn trong shell thắng `.env` | Đọc cấu hình qua `ConfigService` (`config.get()`) thay vì `process.env` trực tiếp; `ConfigModule` khai báo `envFilePath: ['.env.local', 'apps/api/.env', '.env']` để luôn nạp đúng file bất kể thư mục chạy |
+| 2 | **AI kẹt "Đang xử lý" mãi** | Backend đã `SUCCEEDED` nhưng panel vẫn quay vòng | React Query v5 mặc định **dừng poll khi tab mất focus** + `staleTime: 30s` khiến poll trả lại kết quả cũ | Thêm `refetchIntervalInBackground: true` + `staleTime: 0`; thêm nút **"Làm mới"** để thao tác tay luôn khôi phục được |
+| 3 | **Log lỗi AI mất chi tiết** | Log chỉ có `AI_GEMINI_HTTP`, không biết HTTP status | `AiProviderError.message` (chứa status + body) bị bỏ khi ghi `error_code` | Ghi kèm `lastError.message` vào log warn của cả lần retry lẫn lần cuối |
+| 4 | **Build fail do file bị khoá (Windows)** | `EPERM ... query_engine-windows.dll.node` và `EPERM ... .next/trace` | Tiến trình dev server còn chạy giữ file | Ghi rõ cách dọn tiến trình trong `docs/RUNBOOK.md` §7.1 (không sửa code — đây là đặc thù Windows) |
+
+### C.2. Bằng chứng kiểm chứng sau khi sửa
+
+| Hạng mục | Lệnh | Kết quả |
+|---|---|---|
+| Build | `pnpm build` | 4/4 package PASS |
+| Lint | `pnpm lint` | 0 error |
+| Typecheck | `pnpm --filter @equipcare/api typecheck` / `apps/web` | PASS |
+| Test | `pnpm --filter @equipcare/api test` | 18 suite / 127 test PASS |
+| API | `pnpm --filter @equipcare/api verify:api` | 45/45 endpoint OK |
+| RAG | `pnpm --filter @equipcare/api verify:rag` | 10/10 câu hỏi đúng nghĩa, 5 nguồn trích dẫn |
+| Dữ liệu | `pnpm --filter @equipcare/api verify:data` | 20 thiết bị, 30 sự cố, 60 phiếu, 71/71 chunk có embedding, **0 incident rò rỉ từ test** |
+| RUI | Kiểm tra tay bằng trình duyệt | 11/11 route HTTP 200; login, RAG search, AI triage (kèm 5 nguồn) đều hiển thị đúng |
+
+### C.3. Nguyên tắc rút ra từ lỗi #2
+
+Lỗi "AI kẹt" không phải lỗi backend — backend trả đúng, DB ghi đúng, API trả đúng.
+Nó là lỗi **hiển thị**: giao diện phụ thuộc hoàn toàn vào cơ chế poll của thư viện
+và giả định ngầm rằng "người dùng luôn nhìn tab". Trong buổi trình bày thật, điều này
+rất dễ xảy ra (GV hỏi một câu → bạn chuyển tab → quay lại thấy panel đứng im).
+
+Về mặt thiết kế, mọi màn hình chờ kết quả bất đồng bộ đều nên có **đường thoát
+bằng thao tác tay**, không phụ thuộc vào timer tự động. Đó là lý do nút "Làm mới"
+được thêm vào cả `ai-triage-panel` lẫn `ai-asset-panel`.
+
+---
+
+*Hết tài liệu. Đọc `docs/RUNBOOK.md` cho sổ tay vận hành & kịch bản trình bày,
+`docs/EQUIPCARE-AI-PROJECT-MANUAL.md` cho kiến trúc chi tiết & `docs/db_schema.md`
+cho toàn bộ 39 bảng.*

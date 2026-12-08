@@ -105,8 +105,10 @@ export default function NewWorkOrderPage() {
       <form onSubmit={handleSubmit(onSubmit)} className="card p-5 space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="label">Loại phiếu *</label>
-            <select {...register('kind', { required: true })} className="input">
+            <label className="label" htmlFor="kind">
+              Loại phiếu *
+            </label>
+            <select id="kind" {...register('kind', { required: true })} className="input">
               {Object.values(WorkOrderType).map((k) => (
                 <option key={k} value={k}>
                   {k}
@@ -115,8 +117,14 @@ export default function NewWorkOrderPage() {
             </select>
           </div>
           <div>
-            <label className="label">Ưu tiên *</label>
-            <select {...register('priorityCode', { required: true })} className="input">
+            <label className="label" htmlFor="priorityCode">
+              Ưu tiên *
+            </label>
+            <select
+              id="priorityCode"
+              {...register('priorityCode', { required: true })}
+              className="input"
+            >
               {Object.values(IncidentPriority).map((p) => (
                 <option key={p} value={p}>
                   {p}
@@ -127,39 +135,47 @@ export default function NewWorkOrderPage() {
         </div>
 
         <div>
-          <label className="label">Nguồn tạo</label>
-          <div className="flex gap-2">
-            <label className="flex items-center gap-1">
-              <input
-                type="radio"
-                value={WorkOrderCreationMode.MANUAL}
-                {...register('creationMode')}
-              />
-              <span className="text-sm">Thủ công</span>
-            </label>
-            <label className="flex items-center gap-1">
-              <input
-                type="radio"
-                value={WorkOrderCreationMode.FROM_INCIDENT}
-                {...register('creationMode')}
-              />
-              <span className="text-sm">Từ sự cố</span>
-            </label>
-            <label className="flex items-center gap-1">
-              <input
-                type="radio"
-                value={WorkOrderCreationMode.FROM_MAINTENANCE}
-                {...register('creationMode')}
-              />
-              <span className="text-sm">Từ bảo trì</span>
-            </label>
-          </div>
+          <fieldset>
+            <legend className="label">Nguồn tạo</legend>
+            <div className="flex gap-2">
+              <label className="flex items-center gap-1" htmlFor="creationModeManual">
+                <input
+                  id="creationModeManual"
+                  type="radio"
+                  value={WorkOrderCreationMode.MANUAL}
+                  {...register('creationMode')}
+                />
+                <span className="text-sm">Thủ công</span>
+              </label>
+              <label className="flex items-center gap-1" htmlFor="creationModeFromIncident">
+                <input
+                  id="creationModeFromIncident"
+                  type="radio"
+                  value={WorkOrderCreationMode.FROM_INCIDENT}
+                  {...register('creationMode')}
+                />
+                <span className="text-sm">Từ sự cố</span>
+              </label>
+              <label className="flex items-center gap-1" htmlFor="creationModeFromMaintenance">
+                <input
+                  id="creationModeFromMaintenance"
+                  type="radio"
+                  value={WorkOrderCreationMode.FROM_MAINTENANCE}
+                  {...register('creationMode')}
+                />
+                <span className="text-sm">Từ bảo trì</span>
+              </label>
+            </div>
+          </fieldset>
         </div>
 
         {creationMode === WorkOrderCreationMode.FROM_INCIDENT && (
           <div>
-            <label className="label">Sự cố liên quan *</label>
+            <label className="label" htmlFor="incidentId">
+              Sự cố liên quan *
+            </label>
             <select
+              id="incidentId"
               {...register('incidentId', { required: creationMode === 'FROM_INCIDENT' })}
               className="input"
             >
@@ -174,8 +190,10 @@ export default function NewWorkOrderPage() {
         )}
 
         <div>
-          <label className="label">Thiết bị *</label>
-          <select {...register('assetId', { required: true })} className="input">
+          <label className="label" htmlFor="assetId">
+            Thiết bị *
+          </label>
+          <select id="assetId" {...register('assetId', { required: true })} className="input">
             <option value="">-- Chọn --</option>
             {assetsRes?.items?.map((a) => (
               <option key={a.id} value={a.id}>
@@ -186,13 +204,22 @@ export default function NewWorkOrderPage() {
         </div>
 
         <div>
-          <label className="label">Mô tả công việc *</label>
-          <textarea {...register('description', { required: true })} rows={3} className="input" />
+          <label className="label" htmlFor="description">
+            Mô tả công việc *
+          </label>
+          <textarea
+            id="description"
+            {...register('description', { required: true })}
+            rows={3}
+            className="input"
+          />
         </div>
 
         <div>
-          <label className="label">Phân công cho KTV (tùy chọn)</label>
-          <select {...register('assigneeId')} className="input">
+          <label className="label" htmlFor="assigneeId">
+            Phân công cho KTV (tùy chọn)
+          </label>
+          <select id="assigneeId" {...register('assigneeId')} className="input">
             <option value="">-- Để trống --</option>
             {techsRes?.items?.map((u) => (
               <option key={u.id} value={u.id}>

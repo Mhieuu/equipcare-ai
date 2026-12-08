@@ -108,6 +108,7 @@ describe('Work Order E2E (M5 - TC-WO-01..04 + concurrency + auto-resolve)', () =
       .set(bearer())
       .send({
         assetId,
+        codePrefix: 'TEST-WO-INC',
         description: 'WO test incident',
         impactDescription: 'n/a',
       });

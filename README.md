@@ -90,6 +90,7 @@ Khởi động api + web + worker + postgres + redis + minio, sẵn sàng cho b�
 
 | File | Mô tả |
 |---|---|
+| `docs/RUNBOOK.md` | **Sổ tay vận hành & kịch bản trình bày** — cài đặt, kiểm tra trước buổi bảo vệ, kịch bản 15 phút, FAQ phản biện |
 | `docs/HANDOVER.md` | **Tài liệu bàn giao** — cài đặt, chạy, kiểm thử, đóng gói |
 | `docs/IMPLEMENTATION_PLAN.md` | Kế hoạch triển khai (rev. 5, baseline đối chiếu Doc02..07) |
 | `docs/TEST-CASES.md` | Bộ test case chi tiết theo baseline |
@@ -108,6 +109,38 @@ Khởi động api + web + worker + postgres + redis + minio, sẵn sàng cho b�
 > Tài khoản `demo.*` chỉ tạo khi chạy `pnpm --filter @equipcare/api db:demo-seed`.
 > Trang đăng nhập **chỉ hiện danh sách này ở môi trường dev** — production tự ẩn.
 > **Đổi mật khẩu `admin.bootstrap` và khóa tài khoản demo trước khi deploy thật.**
+
+## Kho tri thức RAG (điểm nhấn của đồ án)
+
+Hệ thống không chỉ "kéo API LLM" — mỗi câu hỏi đều được **tra cứu tri thức ngành
+trước**, rồi mới gọi LLM:
+
+```
+Câu hỏi → Gemini Embedding (768 chiều) → truy vấn vector pgvector (cosine)
+        → lấy 5 đoạn liên quan nhất → ép chỉ mục vào prompt → Gemini trả lời
+        + trích dẫn nguồn kèm điểm % khớp
+```
+
+| Thành phần | Cấu hình |
+|---|---|
+| Vector store | PostgreSQL 16 + extension `pgvector`, cột `vector(768)` |
+| Embedding | `gemini-embedding-001` (768 chiều) |
+| LLM | `gemini-3.5-flash-lite` |
+| Kho tài liệu | 6 quy trình kỹ thuật → 71 chunk, 100% đã embedding |
+| Ngưỡng similarity | **62%** — đo thực nghiệm trên corpus thật |
+
+> Ngưỡng 62% không chọn cảm tính: chunk liên quan nằm trong khoảng
+> 0.6742–0.8190, chunk nhiễu 0.5027–0.6066. Ngưỡng nằm giữa hai khoảng →
+> recall 100% (không bỏ sót) đồng thời loại 100% nhiễu.
+> Đo lại bằng `pnpm --filter @equipcare/api exec tsx scripts/measure-similarity.ts`.
+
+Kiểm chứng RAG với Gemini **thật**:
+
+```powershell
+pnpm --filter @equipcare/api verify:rag
+# → 10/10 câu hỏi trả về đúng đoạn tri thức liên quan
+# → Phân loại sự cố có trích dẫn 5 nguồn
+```
 
 ## Quy trình tự kiểm tra sau mỗi milestone
 

@@ -123,6 +123,7 @@ describe('Cost + Approval E2E (M6 - TC-COST-01..03 + TC-APR-01..07)', () => {
       .set(bearer())
       .send({
         assetId,
+        codePrefix: 'TEST-CA-INC',
         description: 'M6 test incident',
         impactDescription: 'n/a',
       });

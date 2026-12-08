@@ -132,6 +132,7 @@ describe('AI E2E (M4 — TC-AI-01..06)', () => {
       .set({ Authorization: `Bearer ${token}` })
       .send({
         assetId,
+        codePrefix: 'TEST-AI-INC',
         description: 'Cháy máy, cần phân loại ngay',
         impactDescription: 'Mất điện toàn bộ khu vực',
       });
@@ -156,6 +157,7 @@ describe('AI E2E (M4 — TC-AI-01..06)', () => {
       .set({ Authorization: `Bearer ${token}` })
       .send({
         assetId,
+        codePrefix: 'TEST-AI-INC',
         description: 'Bơm kẹt, không hoạt động',
         impactDescription: 'Dây chuyền dừng 15 phút',
       });
@@ -183,6 +185,7 @@ describe('AI E2E (M4 — TC-AI-01..06)', () => {
       .set({ Authorization: `Bearer ${token}` })
       .send({
         assetId,
+        codePrefix: 'TEST-AI-INC',
         description: 'Mô tả ngắn về sự cố',
         impactDescription: 'Không ảnh hưởng',
       });
@@ -225,6 +228,7 @@ describe('AI E2E (M4 — TC-AI-01..06)', () => {
       .set({ Authorization: `Bearer ${token}` })
       .send({
         assetId,
+        codePrefix: 'TEST-AI-INC',
         description: 'Test poll ACL',
         impactDescription: 'n/a',
       });
@@ -252,6 +256,7 @@ describe('AI E2E (M4 — TC-AI-01..06)', () => {
       .set({ Authorization: `Bearer ${token}` })
       .send({
         assetId,
+        codePrefix: 'TEST-AI-INC',
         description: 'Test audit AI',
         impactDescription: 'n/a',
       });

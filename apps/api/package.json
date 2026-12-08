@@ -9,7 +9,7 @@
     "build": "prisma generate && tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "start:prod": "node dist/main.js",
-    "dev": "node --watch -r ts-node/register -r ./tools/dev-require-hook.cjs src/main.ts",
+    "dev": "node --watch --watch-path=src -r ts-node/register -r ./tools/dev-require-hook.cjs src/main.ts",
     "test": "jest --runInBand --config jest.config.cjs",
     "test:e2e": "jest --runInBand --config jest.config.cjs --testPathPattern=e2e",
     "db:migrate:deploy": "prisma migrate deploy",
@@ -18,7 +18,11 @@
     "db:seed:knowledge": "tsx prisma/seed-knowledge.ts",
     "db:demo-seed": "tsx prisma/demo-seed.ts",
     "db:demo-seed:reset": "tsx prisma/demo-seed.ts -- --reset",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "verify:api": "tsx scripts/smoke-api.ts",
+    "verify:rag": "tsx scripts/verify-rag.ts",
+    "verify:data": "tsx scripts/db-state.ts",
+    "cleanup:e2e": "tsx scripts/cleanup-e2e-data.ts"
   },
   "dependencies": {
     "@equipcare/backend-core": "workspace:*",
